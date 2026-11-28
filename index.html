@@ -640,6 +640,8 @@
             box-shadow: inset 0 0 0 1px #4338ca;
         }
         .auto-why b { color: #fef08a; }
+        .eb-why-lv { margin-top: 8px; font-size: 11px; line-height: 1.45; }
+        .eb-why-lv b { color: #fde047; }
         .auto-act { margin-top: 6px; }
         .auto-acts { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; margin-top: 7px; }
         .eb-stake-note { flex: 1 1 auto; text-align: right; font-size: 11px; font-weight: 900; color: #ddd6fe; font-variant-numeric: tabular-nums; white-space: nowrap; }
@@ -796,8 +798,6 @@
                 <span class="clock-bar"><i id="rbClockBar"></i></span>
             </span>
         </div>
-        <div class="auto-why" id="rbWhy" hidden></div>
-
         <div class="auto-acts">
             <button class="eb-auto-on eb-auto-big" id="rbRealGo" type="button">BẬT CƯỢC THẬT</button>
             <button class="eb-cfgmini" id="rbCancel" type="button">HUỶ KỲ NÀY</button>
@@ -809,6 +809,7 @@
             <div class="eb-steps" id="rbSteps"></div>
             <button class="eb-step" id="rbNext" type="button" title="tăng mức cược">▶</button>
         </div>
+        <div class="auto-why eb-why-lv" id="rbWhy" hidden></div>
 
         <div class="eb-cfgrow">
             <div class="eb-row eb-cfg" id="rbCfgBox" hidden>
@@ -854,7 +855,6 @@
                 <span class="clock-bar"><i id="clockBar"></i></span>
             </span>
         </div>
-        <div class="auto-why" id="autoWhy" hidden></div>
         <div class="auto-acts">
             <button class="eb-auto-on eb-auto-big" id="ebAutoOn" type="button">BẬT TỰ ĐỘNG CƯỢC</button>
             <button class="eb-cfgmini" id="ebUndo" type="button">HUỶ KỲ NÀY</button>
@@ -867,6 +867,7 @@
             <div class="eb-steps" id="ebSteps"></div>
             <button class="eb-step" id="ebNext" type="button" title="tăng mức cược">▶</button>
         </div>
+        <div class="auto-why eb-why-lv" id="autoWhy" hidden></div>
         <div class="eb-cfgrow">
             <div class="eb-row eb-cfg" id="ebCfgBox">
                 <input id="ebCfg" type="text" inputmode="numeric" aria-label="Các mức cược"
@@ -3137,7 +3138,14 @@
             else sideEl.removeAttribute('data-side');
         }
         if (whyEl) {
-            if (!b && pick && (betState.mode === 'rule' || betState.mode === 'rule3') && pick.why) { whyEl.innerHTML = pick.why; whyEl.hidden = false; }
+            let whyTxt = '';
+            if (b) {
+                whyTxt = 'đang giữ lệnh kỳ <b>' + pad3(b.issue) + '</b> · ' + (b.side === 'big' ? 'LỚN' : 'NHỎ')
+                    + ' · mức <b>' + ((b.lv || 0) + 1) + '</b> → chờ kết quả kỳ này';
+            } else if (pick && pick.why) {
+                whyTxt = pick.why;
+            }
+            if (whyTxt) { whyEl.innerHTML = whyTxt; whyEl.hidden = false; }
             else { whyEl.hidden = true; whyEl.innerHTML = ''; }
         }
         // nút BẬT/TẮT
@@ -3386,9 +3394,13 @@
         const atLast = (b.lv >= betState.levels.length - 1);
         if (win || atLast) betState.lv = 0;
         else betState.lv = b.lv + 1;
-        // NHÁNH (giống hệt cược ảo): L/N → x-4 → x-3 → về L/N
-        const wasMode = (b.mode === 'rule' || b.mode === 'rule3') ? b.mode : 'normal';
-        if (win) {
+        // NHÁNH (giống hệt cược ảo): L/N → x-4 → x-3 → CHỈ ĐÁNH L tới mức cuối → về L/N
+        const wasMode = (b.mode === 'rule' || b.mode === 'rule3' || b.mode === 'L') ? b.mode : 'normal';
+        if (wasMode === 'L') {
+            // giai đoạn chỉ đánh L: thua → ở lại L · tới mức cuối → về L/N
+            if (win || atLast) { betState.mode = 'normal'; betState.ruleLoss = 0; }
+            else { betState.mode = 'L'; betState.ruleLoss = 3; }
+        } else if (win) {
             betState.mode = 'normal';
             betState.ruleLoss = 0;
         } else if (wasMode === 'normal') {
@@ -3398,12 +3410,13 @@
             betState.mode = 'rule3';
             betState.ruleLoss = 2;
         } else {
-            betState.mode = 'normal';
-            betState.ruleLoss = 0;
+            betState.mode = 'L';
+            betState.ruleLoss = 3;
         }
         betSave();
         const branch = betState.mode === 'rule' ? ' · giờ đánh gỡ x-4'
-            : (betState.mode === 'rule3' ? ' · giờ đánh gỡ x-3' : ' · giờ về L/N');
+            : (betState.mode === 'rule3' ? ' · giờ đánh gỡ x-3'
+            : (betState.mode === 'L' ? ' · giờ CHỈ ĐÁNH L tới mức cuối' : ' · giờ về L/N'));
         rbNote('CƯỢC THẬT kỳ ' + pad3(b.issue) + ' ra ' + digit + ' → ' + (win ? 'THẮNG' : 'THUA')
             + ' · ' + ((win || atLast) ? 'về mức 1' : 'lên mức ' + (betState.lv + 1)) + branch + ' · ' + rbState.hist.length + ' ván thật.', win ? 'ok' : 'err');
         rbRender(); rbSave();
@@ -3609,7 +3622,7 @@
             if (lv.length) betState.levels = lv;
         }
         if (isFinite(o.lv)) betState.lv = Math.max(0, Math.min(betState.levels.length - 1, Number(o.lv)));
-        if (o.mode === 'rule' || o.mode === 'rule3' || o.mode === 'normal') betState.mode = o.mode;
+        if (o.mode === 'rule' || o.mode === 'rule3' || o.mode === 'L' || o.mode === 'normal') betState.mode = o.mode;
         if (isFinite(o.ruleLoss)) betState.ruleLoss = Number(o.ruleLoss);
         betState.auto = !!o.auto;
         // luôn khôi phục phiếu đang chờ (để chốt được kết quả kỳ đã đặt)
@@ -3731,6 +3744,15 @@
         const r = betRecent4();
         if (!r || !r.bx || !r.bx1) return null;
         if (betState.pending) return { side: betState.pending.side, why: 'đang chờ kết quả kỳ ' + pad3(betState.pending.issue), locked: true, r: r };
+        // GIAI ĐOẠN ĐÁNH L: thua ở x-3 → chỉ đánh L (LỚN) cho tới MỨC CUỐI
+        if (betState.mode === 'L') {
+            return {
+                side: '1', locked: false, r: r, rule: 'L',
+                why: 'đã thua ở <b>x-3</b> → <b>chỉ đánh L (LỚN)</b> · đang ở mức <b>'
+                    + (betState.lv + 1) + '/' + betState.levels.length + '</b> (' + betFmt(betState.levels[betState.lv] || 0) + ')'
+                    + ' ⇒ đánh <b>L (LỚN)</b> · hết <b>mức ' + betState.levels.length + '</b> → về mức 1 + về L/N'
+            };
+        }
         if (betState.mode === 'rule' || betState.mode === 'rule3') return betPickRule(r, betState.mode);
         return {
             side: r.bx, locked: false, r: r, rule: 'normal',
@@ -3854,14 +3876,17 @@
             }
         }
         if (whyEl) {
-            // gọn: chỉ hiện lý do khi đang ở nhánh gỡ (x-4), còn lại ẩn
-            if (!betState.pending && pick && (betState.mode === 'rule' || betState.mode === 'rule3') && pick.why) {
-                whyEl.innerHTML = pick.why;
-                whyEl.hidden = false;
-            } else {
-                whyEl.hidden = true;
-                whyEl.innerHTML = '';
+            // LUÔN hiện dòng logic ngay dưới các ô mức cược
+            let whyTxt = '';
+            if (betState.pending) {
+                whyTxt = 'đang giữ phiếu kỳ <b>' + pad3(betState.pending.issue) + '</b> · '
+                    + (betState.pending.side === 'big' ? 'LỚN' : 'NHỎ') + ' · mức <b>'
+                    + ((betState.pending.lv || 0) + 1) + '</b> → chờ kết quả kỳ này';
+            } else if (pick && pick.why) {
+                whyTxt = pick.why;
             }
+            if (whyTxt) { whyEl.innerHTML = whyTxt; whyEl.hidden = false; }
+            else { whyEl.hidden = true; whyEl.innerHTML = ''; }
         }
 
         const cfg = $('ebCfg');
@@ -3891,7 +3916,23 @@
         let note = '';
         const last = betState.levels.length - 1;
         const wasLast = (p.lv >= last);           // phiếu vừa rồi ở mức CUỐI
-        if (win) {
+        if (p.mode === 'L') {
+            // ===== GIAI ĐOẠN ĐÁNH L: thua ở x-3 → cứ đánh L, lên mức cho tới MỨC CUỐI =====
+            if (win) {
+                // thắng trong giai đoạn L → về mức 1 + về L/N
+                betState.lv = 0; betState.mode = 'normal'; betState.ruleLoss = 0;
+                note = ' · thắng khi đang đánh L → về mức 1 VÀ về L/N';
+            } else if (wasLast) {
+                // thua ở MỨC CUỐI → hết giai đoạn L → về mức 1 + về L/N
+                betState.lv = 0; betState.mode = 'normal'; betState.ruleLoss = 0;
+                note = ' · thua ở MỨC CUỐI (' + (last + 1) + '/' + betState.levels.length
+                    + ') → về mức 1 VÀ về L/N';
+            } else {
+                // còn mức → vẫn đánh L
+                betState.lv = p.lv + 1;
+                note = ' · thua → vẫn đánh L · lên mức ' + (betState.lv + 1) + '/' + betState.levels.length;
+            }
+        } else if (win) {
             // THẮNG: về mức 1 + quay lại đánh theo L/N kỳ trước
             const wasRule = (p.mode === 'rule' || p.mode === 'rule3');
             betState.lv = 0;
@@ -3911,7 +3952,7 @@
                 betState.lv = p.lv + 1;
                 note = ' · thua → lên mức ' + (betState.lv + 1) + '/' + betState.levels.length;
             }
-            // THUA: L/N → x-4 → x-3 → (xong x-3, thắng hay thua đều) về L/N
+            // THUA: L/N → x-4 → x-3 → thua ở x-3 → GIAI ĐOẠN ĐÁNH L tới mức cuối
             // dùng nhánh LÚC ĐẶT phiếu này (p.mode), không phụ thuộc biến trạng thái
             const branch = (p.mode === 'rule' || p.mode === 'rule3') ? p.mode : 'normal';
             if (branch === 'normal') {
@@ -3923,10 +3964,10 @@
                 betState.ruleLoss = 2;
                 note += ' · thua ở x-4 → gỡ bước 2: dịch 1 bước (x-4→x-3, x-3→x-2)';
             } else {
-                // đang ở x-3 mà vẫn thua → hết nhánh, về L/N
-                betState.mode = 'normal';
-                betState.ruleLoss = 0;
-                note += ' · thua ở x-3 → hết nhánh, quay về L/N (mức ' + (betState.lv + 1) + ')';
+                // đang ở x-3 mà vẫn thua → chuyển sang giai đoạn CHỈ ĐÁNH L tới mức cuối
+                betState.mode = 'L';
+                betState.ruleLoss = 3;
+                note += ' · thua ở x-3 → chuyển sang CHỈ ĐÁNH L tới mức cuối (mức ' + (betState.lv + 1) + '/' + betState.levels.length + ')';
             }
         }
         betState.hist.unshift({
@@ -3989,7 +4030,8 @@
         betState.bal -= stake;
         betState.pending = {
             issue: String(issue), side: side, lv: betState.lv, stake: stake,
-            mode: (mode === 'rule' || betState.mode === 'rule') ? 'rule' : 'normal'
+            mode: (mode === 'rule' || mode === 'rule3' || mode === 'L') ? mode
+                : ((betState.mode === 'rule' || betState.mode === 'rule3' || betState.mode === 'L') ? betState.mode : 'normal')
         };
         betSave();
         betRender();
@@ -4215,5 +4257,5 @@
     init();
 })();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a619d1d399082637',t:'MTc5NTg3MzU5NQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a619d1d399082637',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a61a47b4ba70110f',t:'MTc5NTg3ODQyMw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a61a47b4ba70110f',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a619d1d399082637',t:'MTc5NTg3MzU5NQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a619d1d399082637',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a61a6017c81804dc',t:'MTc5NTg3OTQyMg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a61a6017c81804dc',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
