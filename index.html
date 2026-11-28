@@ -170,6 +170,13 @@
         .cell.empty { background: #101a2c; }
         .cell.empty .v { color: #33456a; }
         .cell[data-new="1"] { box-shadow: 0 0 0 1px #38bdf8 inset; }
+        /* 3 CỘT liền nhau mà CẢ hàng trên lẫn hàng dưới đều NHỎ → tô VÀNG 6 ô */
+        .cell[data-tri="1"] {
+            background: linear-gradient(180deg, #fde68a, #fbbf24) !important;
+            border-color: #f59e0b !important;
+        }
+        .cell[data-tri="1"] .v { color: #451a03 !important; }
+        .cell[data-tri="1"] .stt { color: #6b4a00 !important; opacity: 1; }
 
         /* ===== 1 khung kết quả: danh sách vị trí khớp + đối lập ===== */
         .res-wrap {
@@ -990,6 +997,7 @@
     //  TRẠNG THÁI
     // =====================================================================
     let perRow = 5;                 // số ô trên 1 hàng
+    let triMarked = [];             // các ô đang được tô vàng (bộ 3 cột × 2 hàng)
     let rows = Math.ceil(TOTAL_CELLS / 5);   // số hàng = 2000 / số ô mỗi hàng
     let bitMode = 'big';            // big = Lớn/Nhỏ · odd = Chẵn/Lẻ
     let pattern = '';               // mẫu nhị phân người dùng nhập
@@ -1837,6 +1845,39 @@
             if (rowEls[r].getAttribute('data-opp') !== (opp ? '1' : '0')) rowEls[r].setAttribute('data-opp', opp ? '1' : '0');
         }
 
+        // ---- TÔ VÀNG: cặp HÀNG LIỀN KỀ mà có 3 CỘT LIỀN NHAU đều là số NHỎ ở CẢ 2 HÀNG ----
+        try {
+            // xoá dấu của lần vẽ trước (chỉ xoá ô đã đánh dấu, không quét 2000 ô)
+            for (let i = 0; i < triMarked.length; i++) {
+                const p = triMarked[i];
+                try { cellEls[p[0]][p[1]].box.removeAttribute('data-tri'); } catch (e) {}
+            }
+            triMarked = [];
+            const isSmall = function (r, c) {
+                const idx = r * perRow + c;
+                if (idx >= keys.length || !keys[idx]) return false;
+                const dg = data.get(keys[idx]);
+                return (dg !== '' && dg !== undefined && dg !== null && Number(dg) < 5);
+            };
+            const markBlock = function (r0, c0, n) {
+                for (let k = 0; k < n; k++) {
+                    for (let j = 0; j < 2; j++) {
+                        const rr = r0 + j, cc = c0 + k;
+                        cellEls[rr][cc].box.setAttribute('data-tri', '1');
+                        triMarked.push([rr, cc]);
+                    }
+                }
+            };
+            for (let r = 0; r + 1 < rows; r++) {
+                let run = 0;
+                for (let c = 0; c < perRow; c++) {
+                    const both = isSmall(r, c) && isSmall(r + 1, c);   // cùng cột, cả 2 hàng đều NHỎ
+                    if (both) { run++; }
+                    else { if (run >= 3) markBlock(r, c - run, run); run = 0; }
+                }
+                if (run >= 3) markBlock(r, perRow - run, run);
+            }
+        } catch (e) {}
         boardKeys = keys.slice(0, total);
         boardPerRow = perRow;
         // chốt vé cược + tô hàng theo vé (phải chạy SAU khi boardKeys đã cập nhật)
@@ -4257,5 +4298,5 @@
     init();
 })();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a619d1d399082637',t:'MTc5NTg3MzU5NQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a619d1d399082637',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a61a6017c81804dc',t:'MTc5NTg3OTQyMg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a61a6017c81804dc',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a619d1d399082637',t:'MTc5NTg3MzU5NQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a619d1d399082637',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a61a706d5edb079d',t:'MTc5NTg4MDA5MQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a61a706d5edb079d',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
