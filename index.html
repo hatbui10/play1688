@@ -802,7 +802,7 @@
 <div class="wrap">
 
     <div class="topbar">
-        <div class="brand">BẢNG SỐ 1 · TÔ MÀU NHỊ PHÂN</div>
+        <div class="brand">BẢNG SỐ · TÔ MÀU NHỊ PHÂN</div>
         <span class="tok-wrap">
             <span class="tok-left" id="tokLeft" data-kind="off" role="timer" aria-live="off" title="Thời hạn còn lại của token">chưa có token</span>
             <button class="btn" id="btnToken" type="button" title="Dán token game">🔑 Token</button>
@@ -1049,6 +1049,8 @@
     let data = new Map();           // issue → digit ('0'..'9')
     let lastIssue = '';             // kỳ mới nhất đã có
     let latestGameIssue = '';       // kỳ mới nhất của game (mốc lùi 2000)
+    let pagingDead = false;         // máy chủ BỎ QUA pageNo (luôn trả 1 trang) → không lùi sâu được
+    let fillRound = 0;              // số vòng đã thử nạp sâu liên tiếp (để giãn nhịp)
     let rowEls = [];
     let cellEls = [];
     let fbDB = null;
@@ -1636,10 +1638,13 @@
     async function fetchLatest(need, maxPages) {
         const want = Math.max(1, Math.min(TOTAL_CELLS, Number(need) || TOTAL_CELLS));
         const seen = new Map();
+        pagingDead = false;                 // mỗi lần nạp: thử lại từ kiểu tham số đầu
         let newestIssue = '';
         const SCHEMES = [
             { page: 'pageNo', size: 'pageSize' },
             { page: 'page', size: 'pageSize' },
+            { page: 'pageNo', size: 'size' },
+            { page: 'page', size: 'size' },
             { page: 'pageIndex', size: 'pageSize' },
             { page: 'pageNo', size: 'pageSize', sizeVal: 200 },
             { page: 'pageNo', size: 'pageSize', sizeVal: 500 },
@@ -1672,11 +1677,19 @@
                 });
                 diag(sc.page + ' trang ' + p + ': ' + rows.length + ' dòng · mới (' + fresh + ') · dải '
                     + pad3(rowIssue(rows[rows.length - 1])) + '→' + pad3(rowIssue(rows[0])));
-                // trang không có kỳ nào mới = đã chạm đáy → DỪNG NGAY (không gọi thêm trang vô ích)
-                if (!fresh) break;
+                // trang 1 không có kỳ mới (do lần nạp trước đã lấy) KHÔNG có nghĩa là hết:
+                // phải thử trang 2 để biết máy chủ có phân trang thật hay không.
+                if (!fresh) {
+                    if (p === 1 && !seen.size) { break; }          // chưa có gì mà trang 1 rỗng → hết dữ liệu
+                    if (p === 1) { continue; }                      // đã có dữ liệu → thử tiếp trang 2
+                    pagingDead = true;                             // trang 2 vẫn y hệt → máy chủ bỏ qua số trang
+                    break;
+                }
                 if (seen.size >= want) break;
             }
-            if (seen.size) break;                // kiểu tham số này chạy được → không thử kiểu khác
+            // kiểu này chạy được VÀ có phân trang thật → dừng; bỏ qua pageNo thì thử kiểu khác
+            if (seen.size && !pagingDead) break;
+            if (pagingDead) diag('kiểu ' + sc.page + '/' + sc.size + ' bỏ qua số trang → thử kiểu khác');
         }
         // cắt còn đúng `want` kỳ mới nhất
         const sorted = Array.from(seen.keys()).sort(function (a, b) { return issueGreater(a, b) ? 1 : -1; });
@@ -2556,6 +2569,7 @@
     let clockPollBusy = false;
     let clockTimer = null;
     let betAutoTimer = null;            // nhịp tự thử đặt cược ẢO (1.5s/lần)
+    const HIST_MAX = 200;               // lưu tối đa 200 ván lịch sử (mỗi khung)
 
     function pd(n) { return String(n).padStart(2, '0'); }
 
@@ -2843,8 +2857,17 @@
         autoBusy = true;
         try {
             const before = lastIssue;
-            // nhịp định kỳ chỉ xin 60 kỳ mới nhất (1 trang) để cực nhẹ
-            const got = await fetchLatest(force ? 120 : 60, 1);
+            // bảng còn thiếu ô → nạp SÂU nhiều trang cho đầy 2000; đầy rồi thì chỉ xin trang mới nhất cho nhẹ
+            const missing = Math.max(0, TOTAL_CELLS - data.size);
+            let got;
+            // chưa đủ 2000 ô → LUÔN nạp sâu (kể cả khi data.size đã lớn do 1 trang 500 kỳ)
+            if (data.size < TOTAL_CELLS) {
+                fillRound++;
+                got = await fetchLatest(TOTAL_CELLS, FETCH_MAX_PAGES);
+            } else {
+                pagingDead = false;
+                got = await fetchLatest(force ? 120 : 60, 1);
+            }
             if (!got || !got.size) return;       // không lấy được gì → giữ nguyên bảng, không coi là "trễ"
             got.forEach(function (dig, iss) { data.set(iss, dig); });
             const keys = Array.from(data.keys()).sort(function (a, b) { return issueGreater(a, b) ? 1 : -1; });
@@ -2904,8 +2927,11 @@
     function autoLoop() {
         if (autoLoopTimer) clearTimeout(autoLoopTimer);
         const behind = boardGap() > 0;
+        const missing = Math.max(0, TOTAL_CELLS - data.size);
         // không token → vẫn thử đọc công khai nhưng giãn nhịp 20 giây cho nhẹ
-        const wait = !getToken() ? (behind ? 10000 : 20000) : (behind ? 5000 : AUTO_MS);
+        let wait = !getToken() ? (behind ? 10000 : 20000) : (behind ? 5000 : AUTO_MS);
+        // bảng còn thiếu ô: 20 giây/lần, và nếu máy chủ không phân trang thì 60 giây/lần
+        if (missing > 0) wait = pagingDead ? 60000 : 20000;
         autoLoopTimer = setTimeout(async function () {
             try { await autoRefresh(behind); } catch (e) {}
             autoLoop();
@@ -2948,7 +2974,10 @@
             const leftTk = tokenLeftMs();
             const tkNote = leftTk > 0 ? (' · token còn ' + Math.floor(leftTk / 3600000) + 'h' + Math.floor((leftTk % 3600000) / 60000) + 'm') : '';
             setStatus('Đã nạp ' + got.size + ' kỳ (mới thêm ' + added + ') · tổng ' + data.size + ' kỳ đã lưu'
-                + (left ? ' · còn thiếu ' + left + ' ô (máy chủ trả ~100 kỳ/lần, sẽ tự nạp tiếp).' : ' · bảng đã đầy 2000 ô.')
+                + (left ? (pagingDead
+                    ? (' · còn thiếu ' + left + ' ô: máy chủ KHÔNG chia trang (đã thử 8 kiểu pageNo/page/pageIndex/size/limit) → chỉ lấy được ' + data.size + ' kỳ gần nhất, sẽ thử lại mỗi 60 giây.')
+                    : (' · còn thiếu ' + left + ' ô (máy chủ trả theo trang, đang tự nạp tiếp).'))
+                    : ' · bảng đã đầy 2000 ô.')
                 + tkNote, 'ok');
         } catch (e) {
             setStatus('Lỗi nạp: ' + (e && e.message ? e.message : e) + (e && e.kind === 'auth' ? ' → dán token mới.' : ''), 'err');
@@ -3164,7 +3193,7 @@
         try {
             localStorage.setItem(RB_LS, JSON.stringify({
                 on: rbState.on, posted: rbState.posted, bet: rbState.bet,
-                last: rbState.last, hist: rbState.hist.slice(0, 30)
+                last: rbState.last, hist: rbState.hist.slice(0, HIST_MAX)
             }));
         } catch (e) {}
     }
@@ -3177,7 +3206,9 @@
         rbState.posted = String(o.posted || '');
         rbState.bet = o.bet && typeof o.bet === 'object' ? o.bet : null;
         rbState.last = o.last && typeof o.last === 'object' ? o.last : null;
-        if (Array.isArray(o.hist)) rbState.hist = o.hist.slice(0, 30);
+        if (Array.isArray(o.hist)) rbState.hist = o.hist.slice(0, HIST_MAX);
+        // bản lưu cũ có thể dài hơn → ghi lại đúng 200 ngay
+        if (Array.isArray(o.hist) && o.hist.length > HIST_MAX) { try { rbSave(); } catch (e) {} }
     }
 
     function rbNote(text, kind) {
@@ -3474,7 +3505,7 @@
         const win = (b.side === 'big') ? (digit >= 5) : (digit < 5);
         rbState.last = { issue: String(b.issue), side: b.side, count: b.count, win: win, at: Date.now() };
         rbState.hist.unshift({ issue: String(b.issue), side: b.side, amount: b.amount, count: b.count, lv: (b.lv || 0) + 1, win: win, digit: digit, at: Date.now() });
-        if (rbState.hist.length > 30) rbState.hist.length = 30;
+        if (rbState.hist.length > HIST_MAX) rbState.hist.length = HIST_MAX;
         rbState.bet = null;
         // MỨC: thắng → 1 · thua → mức kế · MỨC CUỐI (thắng hay thua) → về mức 1
         const atLast = (b.lv >= betState.levels.length - 1);
@@ -3484,16 +3515,18 @@
         const wasMode = (b.mode === 'rule' || b.mode === 'rule3' || b.mode === 'L') ? b.mode : 'normal';
         if (wasMode === 'L') {
             // giai đoạn giữ cửa: thua → ở lại đúng cửa đó · tới mức cuối → về L/N
-            if (win || atLast) { betState.mode = 'normal'; betState.ruleLoss = 0; betState.holdSide = ''; betState.holdIssue = ''; }
+            if (win || atLast) { betState.mode = 'normal'; betState.ruleLoss = 0; betState.holdSide = ''; betState.holdIssue = ''; betState.lv4rev = false; betState.lv4Issue = ''; }
             else {
-                // giữ NGUYÊN cửa đã chốt ở ván đầu của giai đoạn
+                // giữ NGUYÊN cửa đã chốt ở ván đầu của giai đoạn; từ mức 5 trở đi → TRÙNG x-3
                 betState.mode = 'L'; betState.ruleLoss = 3;
+                betState.lv4rev = false;
             }
         } else if (win) {
             betState.mode = 'normal';
             betState.ruleLoss = 0;
             betState.holdSide = '';
             betState.holdIssue = '';
+            betState.lv4rev = false; betState.lv4Issue = '';
         } else if (wasMode === 'normal') {
             betState.mode = 'rule';
             betState.ruleLoss = 1;
@@ -3505,6 +3538,8 @@
             const keep = bitOfIssue(b.issue) || ((betRecent4() || {}).bx) || '1';
             betState.holdSide = keep;
             betState.holdIssue = String(b.issue);
+            betState.lv4rev = true;                        // mức 4 kế tiếp: NGƯỢC x-3
+            betState.lv4Issue = (betRecent4() || {}).x3 || '';
             betState.mode = 'L';
             betState.ruleLoss = 3;
         }
@@ -3664,6 +3699,8 @@
         mode: 'normal',        // 'normal' = theo L/N kỳ trước · 'rule' = x-4 · 'rule3' = x-3 · 'L' = giữ cửa của x-3
         holdSide: '',          // pha giữ cửa: = KẾT QUẢ KỲ VỪA RA ('1' LỚN · '0' NHỎ)
         holdIssue: '',         // mã kỳ x-3 đã lấy cửa (để ghi chú đúng số kỳ)
+        lv4rev: false,         // MỨC 4: đánh NGƯỢC x-3 (mức 5 trở đi mới trùng x-3)
+        lv4Issue: '',          // mã kỳ x-3 dùng cho mức 4 (để ghi chú đúng số kỳ)
         ruleLoss: 0,           // số lần thua liên tiếp ở nhánh x-4 (đủ 2 → quay về L/N)
         auto: false,           // bật tự động cược
         pending: null,         // { issue, side, lv, stake, mode, why }
@@ -3699,7 +3736,8 @@
                 bal: betState.bal, levels: betState.levels, lv: betState.lv,
                 mode: betState.mode, holdSide: betState.holdSide, holdIssue: betState.holdIssue,
                 ruleLoss: betState.ruleLoss, auto: betState.auto,
-                pending: betState.pending, hist: betState.hist.slice(0, 30)
+                lv4rev: betState.lv4rev, lv4Issue: betState.lv4Issue,
+                pending: betState.pending, hist: betState.hist.slice(0, HIST_MAX)
             }));
         } catch (e) {}
     }
@@ -3717,11 +3755,15 @@
         if (o.mode === 'rule' || o.mode === 'rule3' || o.mode === 'L' || o.mode === 'normal') betState.mode = o.mode;
         betState.holdSide = (o.holdSide === '1' || o.holdSide === '0') ? o.holdSide : '';
         betState.holdIssue = o.holdIssue ? String(o.holdIssue) : '';
+        betState.lv4rev = !!o.lv4rev;
+        betState.lv4Issue = o.lv4Issue ? String(o.lv4Issue) : '';
         if (isFinite(o.ruleLoss)) betState.ruleLoss = Number(o.ruleLoss);
         betState.auto = !!o.auto;
         // luôn khôi phục phiếu đang chờ (để chốt được kết quả kỳ đã đặt)
         if (o.pending && o.pending.issue) betState.pending = o.pending;
-        if (Array.isArray(o.hist)) betState.hist = o.hist.slice(0, 30);
+        if (Array.isArray(o.hist)) betState.hist = o.hist.slice(0, HIST_MAX);
+        // bản lưu cũ có thể dài hơn → ghi lại đúng 200 ngay
+        if (Array.isArray(o.hist) && o.hist.length > HIST_MAX) { try { betSave(); } catch (e) {} }
     }
 
     // kỳ để đặt cược = kỳ ĐANG CHẠY (đồng hồ) nếu kỳ đó chưa có kết quả
@@ -3860,7 +3902,14 @@
             : ((betState.holdSide === '1') ? 'L' : '-');
         // mức 1 = L/N · mức 2 = x-4 · mức 3 = x-3 · mức 4 trở đi = cửa giữ của x-3
         const order = ['L/N', 'x-4', 'x-3'];
-        for (let i = 3; i < nLevels; i++) order.push(holdName);
+        for (let i = 3; i < nLevels; i++) {
+            if (i === 3) {
+                // mức 4 = NGƯỢC x-3 (holdSide đang là cửa của kỳ vừa ra → đảo lại)
+                order.push(betState.holdSide === '1' ? 'N' : (betState.holdSide === '0' ? 'L' : '-'));
+            } else {
+                order.push(holdName);   // mức 5 trở đi = TRÙNG x-3
+            }
+        }
         const cur = (betState.mode === 'rule' || betState.mode === 'rule3' || betState.mode === 'L')
             ? betState.mode : 'normal';
         const curName = cur === 'rule' ? 'x-4' : (cur === 'rule3' ? 'x-3' : (cur === 'L' ? 'L' : 'L/N'));
@@ -3903,6 +3952,22 @@
                         + ' (đang hiện <b>-</b>)'
                 };
             }
+            // MỨC 4: đánh NGƯỢC với x-3 · mức 5 trở đi: đánh TRÙNG x-3
+            const lvNow = betState.pending ? (betState.pending.lv || 0) : betState.lv;
+            if (lvNow === 3) {
+                // MỨC 4 = NGƯỢC lại cửa x-3 đang giữ (mức 5 trở đi mới trùng lại)
+                const rev = (hold === '1') ? '0' : '1';
+                const hi2 = betState.holdIssue;
+                const hv2 = hi2 ? data.get(String(hi2)) : '';
+                return {
+                    side: rev, locked: false, r: r, rule: 'L',
+                    why: 'mức <b>4</b> → <b>NGƯỢC x-3</b>'
+                        + (hi2 ? ' (cửa x-3 = kỳ <b>' + pad3(hi2) + '</b>' : '')
+                        + (hv2 !== '' && hv2 !== undefined && hv2 !== null ? ' ra <b>' + hv2 + '</b> (<b>' + sideName(bitOf(hv2)) + '</b>)' : '')
+                        + (hi2 ? ')' : '') + ' ⇒ <b>' + sideName(rev) + '</b>'
+                        + ' · từ <b>mức 5</b> quay lại <b>trùng x-3</b> (' + sideName(hold) + ')'
+                };
+            }
             const nm = (hold === '1') ? 'LỚN' : 'NHỎ';
             const hi = betState.holdIssue;
             const hv = hi ? data.get(String(hi)) : '';
@@ -3910,7 +3975,7 @@
                 side: hold, locked: false, r: r, rule: 'L',
                 why: 'thua ở <b>x-3</b>' + (hi ? ' · kỳ <b>' + pad3(hi) + '</b>' : '')
                     + (hv !== '' && hv !== undefined && hv !== null ? ' ra <b>' + hv + '</b> (<b>' + sideName(bitOf(hv)) + '</b>)' : '')
-                    + ' → đánh theo kết quả kỳ vừa ra: <b>chỉ đánh ' + nm + '</b> hết <b>mức '
+                    + ' → <b>mức 5 trở đi đánh TRÙNG x-3: ' + nm + '</b> hết <b>mức '
                     + betState.levels.length + '</b> hoặc tới khi <b>thắng</b> → về mức 1 + về L/N'
             };
         }
@@ -4077,16 +4142,19 @@
             if (win) {
                 // thắng trong giai đoạn giữ cửa → về mức 1 + về L/N
                 betState.lv = 0; betState.mode = 'normal'; betState.ruleLoss = 0; betState.holdSide = ''; betState.holdIssue = '';
+                betState.lv4rev = false; betState.lv4Issue = '';
                 note = ' · thắng khi đang giữ cửa → về mức 1 VÀ về L/N';
             } else if (wasLast) {
                 // thua ở MỨC CUỐI → hết giai đoạn giữ cửa → về mức 1 + về L/N
                 betState.lv = 0; betState.mode = 'normal'; betState.ruleLoss = 0; betState.holdSide = ''; betState.holdIssue = '';
+                betState.lv4rev = false; betState.lv4Issue = '';
                 note = ' · thua ở MỨC CUỐI (' + (last + 1) + '/' + betState.levels.length
                     + ') → về mức 1 VÀ về L/N';
             } else {
                 // còn mức → GIỮ NGUYÊN đúng 1 cửa đã chốt (không đọc lại kết quả từng kỳ)
                 // vd mức 3 ra NHỎ → mức 4, 5, 6 đều NHỎ cho tới khi thắng / hết mức
                 betState.lv = p.lv + 1;
+                betState.lv4rev = false;      // từ mức 5 trở đi: TRÙNG x-3
                 note = ' · thua → vẫn đánh ' + sideName(betState.holdSide) + ' · lên mức '
                     + (betState.lv + 1) + '/' + betState.levels.length;
             }
@@ -4130,6 +4198,8 @@
                 betState.holdIssue = String(p.issue);
                 betState.mode = 'L';
                 betState.ruleLoss = 3;
+                betState.lv4rev = true;                    // mức 4 kế tiếp: NGƯỢC x-3
+                betState.lv4Issue = (betRecent4() || {}).x3 || '';
                 note += ' · thua ở x-3 · kỳ ' + pad3(p.issue) + ' ra ' + digit + ' (' + sideName(keep)
                     + ') → đánh theo kết quả kỳ ' + pad3(p.issue) + ': chỉ đánh ' + sideName(keep)
                     + ' tới mức cuối (mức ' + (betState.lv + 1) + '/' + betState.levels.length + ')';
@@ -4139,7 +4209,7 @@
             issue: String(p.issue), side: p.side, lv: p.lv + 1,
             stake: p.stake, digit: digit, win: win, mode: p.mode, bal: isFinite(balState.value) ? balState.value : null
         });
-        if (betState.hist.length > 30) betState.hist.length = 30;
+        if (betState.hist.length > HIST_MAX) betState.hist.length = HIST_MAX;
         betState.pending = null;
         betSave();
         betStatus('kỳ ' + pad3(p.issue) + ' ra ' + digit + ' → '
@@ -4440,5 +4510,5 @@
     init();
 })();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a619d1d399082637',t:'MTc5NTg3MzU5NQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a619d1d399082637',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a61fd7423b32dd32',t:'MTc5NTkzNjczMg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a61fd7423b32dd32',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a619d1d399082637',t:'MTc5NTg3MzU5NQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a619d1d399082637',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6205205d9a18a4c',t:'MTc5NTk0MTc2MA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6205205d9a18a4c',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
