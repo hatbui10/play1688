@@ -3446,10 +3446,7 @@
         rbState.bet = {
             issue: String(issue), side: side, amount: stake,
             count: Math.max(1, Math.round(stake / RB_COIN)),
-            lv: betState.lv, mode: betState.mode, at: Date.now(), st: 'sending', why: '',
-            xIssue: (function () { const rr = betRecent4(); return rr ? rr.x : ''; })(),
-            x3Issue: (function () { const rr = betRecent4(); return rr ? rr.x3 : ''; })(),
-            x4Issue: (function () { const rr = betRecent4(); return rr ? rr.x4 : ''; })()
+            lv: betState.lv, mode: betState.mode, at: Date.now(), st: 'sending', why: ''
         };
         rbRender(); rbSave();
         const body = signedBody({
@@ -3507,48 +3504,28 @@
         rbState.hist.unshift({ issue: String(b.issue), side: b.side, amount: b.amount, count: b.count, lv: (b.lv || 0) + 1, win: win, digit: digit, at: Date.now() });
         if (rbState.hist.length > HIST_MAX) rbState.hist.length = HIST_MAX;
         rbState.bet = null;
-        // MỨC: thắng → 1 · thua → mức kế · MỨC CUỐI (thắng hay thua) → về mức 1
-        const atLast = (b.lv >= betState.levels.length - 1);
-        if (win || atLast) betState.lv = 0;
-        else betState.lv = b.lv + 1;
-        // NHÁNH (giống hệt cược ảo): L/N → x-4 → x-3 → CHỈ ĐÁNH L tới mức cuối → về L/N
-        const wasMode = (b.mode === 'rule' || b.mode === 'rule3' || b.mode === 'L') ? b.mode : 'normal';
-        if (wasMode === 'L') {
-            // giai đoạn giữ cửa: thua → ở lại đúng cửa đó · tới mức cuối → về L/N
-            if (win || atLast) { betState.mode = 'normal'; betState.ruleLoss = 0; betState.holdSide = ''; betState.holdIssue = ''; betState.lv4rev = false; betState.lv4Issue = ''; }
-            else {
-                // giữ NGUYÊN cửa đã chốt ở ván đầu của giai đoạn; từ mức 5 trở đi → TRÙNG x-3
-                betState.mode = 'L'; betState.ruleLoss = 3;
-                betState.lv4rev = false;
-            }
-        } else if (win) {
-            betState.mode = 'normal';
-            betState.ruleLoss = 0;
-            betState.holdSide = '';
-            betState.holdIssue = '';
-            betState.lv4rev = false; betState.lv4Issue = '';
-        } else if (wasMode === 'normal') {
-            betState.mode = 'rule';
-            betState.ruleLoss = 1;
-        } else if (wasMode === 'rule') {
-            betState.mode = 'rule3';
-            betState.ruleLoss = 2;
+        // MỨC + Ô theo LOGIC HÀNG (giống hệt cược ảo)
+        const cellNo = (b.cell || 1);
+        const rowSt = pad3(b.rowStart || rowStartOf(b.issue));
+        if (win) {
+            betState.lv = 0;
+            betState.waitRow = rowSt;        // xong hàng → chờ sang hàng mới
+        } else if (cellNo >= boardCols()) {
+            // THUA ở Ô CUỐI của hàng → về mức 1 + chờ sang hàng mới
+            betState.lv = 0;
+            betState.waitRow = rowSt;
         } else {
-            // thua ở x-3 (cược thật) → cửa giữ = KẾT QUẢ KỲ VỪA RA (kỳ vừa cược)
-            const keep = bitOfIssue(b.issue) || ((betRecent4() || {}).bx) || '1';
-            betState.holdSide = keep;
-            betState.holdIssue = String(b.issue);
-            betState.lv4rev = true;                        // mức 4 kế tiếp: NGƯỢC x-3
-            betState.lv4Issue = (betRecent4() || {}).x3 || '';
-            betState.mode = 'L';
-            betState.ruleLoss = 3;
+            betState.lv = Math.min(b.lv + 1, betState.levels.length - 1);
+            betState.waitRow = '';           // còn trong hàng → đánh ô kế
         }
+        betState.mode = 'row';
+        betState.ruleLoss = 0;
         betSave();
-        const branch = betState.mode === 'rule' ? ' · giờ đánh gỡ x-4'
-            : (betState.mode === 'rule3' ? ' · giờ đánh gỡ x-3'
-            : (betState.mode === 'L' ? (' · giờ chỉ đánh ' + sideName(betState.holdSide) + ' tới mức cuối') : ' · giờ về L/N'));
-        rbNote('CƯỢC THẬT kỳ ' + pad3(b.issue) + ' ra ' + digit + ' → ' + (win ? 'THẮNG' : 'THUA')
-            + ' · ' + ((win || atLast) ? 'về mức 1' : 'lên mức ' + (betState.lv + 1)) + branch + ' · ' + rbState.hist.length + ' ván thật.', win ? 'ok' : 'err');
+        const branch = win ? (' · thắng ở ô ' + cellNo + ' → về mức 1, chờ sang hàng mới')
+            : (betState.waitRow ? ' · thua ở ô cuối → chờ sang hàng mới'
+            : (' · thua ở ô ' + cellNo + ' → sang ô ' + (cellNo + 1) + ' · mức ' + (betState.lv + 1)));
+        rbNote('CƯỢC THẬT kỳ ' + pad3(b.issue) + ' ra ' + digit + ' → ' + (win ? 'THẮNG' : 'THUA') + branch
+            + ' · ' + rbState.hist.length + ' ván thật.', win ? 'ok' : 'err');
         rbRender(); rbSave();
         try { applyPanels(); } catch (e) {}
         try { betRender(); } catch (e) {}
@@ -3695,13 +3672,10 @@
         bal: BET_START,
         levels: BET_DEFAULT_LEVELS.slice(),
         lv: 0,
-        // LOGIC: sau 1 ván thua → chuyển sang chế độ x-4/x-3
-        mode: 'normal',        // 'normal' = theo L/N kỳ trước · 'rule' = x-4 · 'rule3' = x-3 · 'L' = giữ cửa của x-3
-        holdSide: '',          // pha giữ cửa: = KẾT QUẢ KỲ VỪA RA ('1' LỚN · '0' NHỎ)
-        holdIssue: '',         // mã kỳ x-3 đã lấy cửa (để ghi chú đúng số kỳ)
-        lv4rev: false,         // MỨC 4: đánh NGƯỢC x-3 (mức 5 trở đi mới trùng x-3)
-        lv4Issue: '',          // mã kỳ x-3 dùng cho mức 4 (để ghi chú đúng số kỳ)
-        ruleLoss: 0,           // số lần thua liên tiếp ở nhánh x-4 (đủ 2 → quay về L/N)
+        // LOGIC HÀNG: cửa do HÀNG quyết định (ô đầu hàng ra 0 → L, ngược lại → N; hàng so le)
+        mode: 'row',           // 'row' = đánh theo ô của hàng
+        waitRow: '',           // mã ô ĐẦU hàng vừa xong → chờ sang hàng khác mới đánh tiếp
+        ruleLoss: 0,
         auto: false,           // bật tự động cược
         pending: null,         // { issue, side, lv, stake, mode, why }
         hist: []
@@ -3734,9 +3708,8 @@
         try {
             localStorage.setItem(BET_LS, JSON.stringify({
                 bal: betState.bal, levels: betState.levels, lv: betState.lv,
-                mode: betState.mode, holdSide: betState.holdSide, holdIssue: betState.holdIssue,
-                ruleLoss: betState.ruleLoss, auto: betState.auto,
-                lv4rev: betState.lv4rev, lv4Issue: betState.lv4Issue,
+                mode: 'row', waitRow: betState.waitRow,
+                auto: betState.auto,
                 pending: betState.pending, hist: betState.hist.slice(0, HIST_MAX)
             }));
         } catch (e) {}
@@ -3751,16 +3724,18 @@
             const lv = o.levels.map(Number).filter(function (x) { return isFinite(x) && x > 0; });
             if (lv.length) betState.levels = lv;
         }
-        if (isFinite(o.lv)) betState.lv = Math.max(0, Math.min(betState.levels.length - 1, Number(o.lv)));
-        if (o.mode === 'rule' || o.mode === 'rule3' || o.mode === 'L' || o.mode === 'normal') betState.mode = o.mode;
-        betState.holdSide = (o.holdSide === '1' || o.holdSide === '0') ? o.holdSide : '';
-        betState.holdIssue = o.holdIssue ? String(o.holdIssue) : '';
-        betState.lv4rev = !!o.lv4rev;
-        betState.lv4Issue = o.lv4Issue ? String(o.lv4Issue) : '';
-        if (isFinite(o.ruleLoss)) betState.ruleLoss = Number(o.ruleLoss);
+        betState.mode = 'row';
+        betState.waitRow = o.waitRow ? String(o.waitRow) : '';
         betState.auto = !!o.auto;
         // luôn khôi phục phiếu đang chờ (để chốt được kết quả kỳ đã đặt)
         if (o.pending && o.pending.issue) betState.pending = o.pending;
+        if (betState.pending) {
+            // đang có ván chờ chốt → giữ nguyên mức để chốt/lên mức đúng
+            if (isFinite(o.lv)) betState.lv = Math.max(0, Math.min(betState.levels.length - 1, Number(o.lv)));
+        } else {
+            // MỞ APP (không có ván chờ) → luôn vào MỨC 1
+            betState.lv = 0;
+        }
         if (Array.isArray(o.hist)) betState.hist = o.hist.slice(0, HIST_MAX);
         // bản lưu cũ có thể dài hơn → ghi lại đúng 200 ngay
         if (Array.isArray(o.hist) && o.hist.length > HIST_MAX) { try { betSave(); } catch (e) {} }
@@ -3837,56 +3812,6 @@
 
     function sideName(bit) { return bit === '1' ? 'LỚN' : (bit === '0' ? 'NHỎ' : '-'); }
 
-    // ============ TÍNH NƯỚC ĐI THEO LOGIC ============
-    //  · mặc định (đang thắng / mới bắt đầu): đánh cùng L/N với kỳ x vừa ra
-    //  · vừa thua: so vị trí x với x-4
-    //      - NGƯỢC nhau  → đánh NGƯỢC với x-3
-    //      - TRÙNG nhau  → đánh THEO (trùng) với x-3
-    //      - thắng ở nhánh này → quay lại đánh cùng L/N kỳ trước
-    // ============ TÍNH NƯỚC ĐI THEO LOGIC ============
-    //  · L/N (bình thường): đánh cùng L/N với kỳ x vừa ra
-    //  · vừa THUA ở L/N  → nhánh x-4: so kỳ x với kỳ x-4
-    //        TRÙNG → đánh TRÙNG với x-3 · NGƯỢC → đánh NGƯỢC với x-3
-    //  · vừa THUA ở x-4  → nhánh x-3: dịch 1 bước (x-4→x-3, x-3→x-2), so kỳ x với kỳ x-3
-    //        TRÙNG → đánh TRÙNG với x-2 · NGƯỢC → đánh NGƯỢC với x-2
-    //  · x-3 xong (THẮNG hay THUA) → LUÔN quay về L/N
-    function betPickRule(r, mode) {
-        // mode 'rule' = x-4 · mode 'rule3' = x-3
-        //  · x-4: so x với x-4 → TRÙNG thì đánh trùng, NGƯỢC thì đánh ngược, theo kỳ x-3
-        //  · x-3: so x với x-3 → TRÙNG thì đánh NGƯỢC với x-2 · NGƯỢC thì đánh TRÙNG với x-2
-        //  · xong bước x-3 (thắng hay thua) → về L/N
-        if (mode === 'rule3') {
-            const same3 = (r.bx === r.bx3);
-            if (same3) {
-                // TRÙNG → đánh NGƯỢC với kỳ x-2
-                const ngc = (r.bx2 === '1' ? '0' : '1');
-                return {
-                    side: ngc, locked: false, r: r, rule: 'rule3',
-                    why: 'kỳ <b>' + pad3(r.x) + '</b> (' + r.dx + ' ' + sideName(r.bx)
-                        + ') với kỳ <b>' + pad3(r.x3) + '</b> (' + r.dx3 + ' ' + sideName(r.bx3) + ') → <b>TRÙNG</b>'
-                        + ' ⇒ đánh <b>NGƯỢC</b> với kỳ <b>' + pad3(r.x2) + '</b> (' + r.dx2 + ' ' + sideName(r.bx2)
-                        + ') ⇒ <b>' + sideName(ngc) + '</b>'
-                };
-            }
-            // NGƯỢC → đánh TRÙNG với kỳ x-2
-            return {
-                side: r.bx2, locked: false, r: r, rule: 'rule3',
-                why: 'kỳ <b>' + pad3(r.x) + '</b> (' + r.dx + ' ' + sideName(r.bx)
-                    + ') với kỳ <b>' + pad3(r.x3) + '</b> (' + r.dx3 + ' ' + sideName(r.bx3) + ') → <b>NGƯỢC</b>'
-                    + ' ⇒ đánh <b>TRÙNG</b> với kỳ <b>' + pad3(r.x2) + '</b> (' + r.dx2 + ' ' + sideName(r.bx2)
-                    + ') ⇒ <b>' + sideName(r.bx2) + '</b>'
-            };
-        }
-        const same = (r.bx === r.bx4);
-        const side = same ? r.bx3 : (r.bx3 === '1' ? '0' : '1');
-        return {
-            side: side, locked: false, r: r, rule: 'rule',
-            why: 'kỳ <b>' + pad3(r.x) + '</b> (' + r.dx + ' ' + sideName(r.bx)
-                + ') với kỳ <b>' + pad3(r.x4) + '</b> (' + r.dx4 + ' ' + sideName(r.bx4) + ') → <b>' + (same ? 'TRÙNG' : 'NGƯỢC')
-                + '</b> ⇒ đánh ' + (same ? 'TRÙNG' : 'NGƯỢC') + ' với kỳ <b>' + pad3(r.x3) + '</b> ('
-                + r.dx3 + ' ' + sideName(r.bx3) + ') ⇒ <b>' + sideName(side) + '</b>'
-        };
-    }
 
     // ============ DÒNG LOGIC hiện ngay dưới các ô mức cược ============
     //  Hiện rõ: đang ở NHÁNH nào (L/N · x-4 · x-3 · L) + vì sao + đánh gì + mức mấy.
@@ -3898,23 +3823,20 @@
         //                                     mức 4,5,6 = L
         // nhãn cho 3 cột L/N: chỉ hiện L hoặc N khi ĐÃ XÁC ĐỊNH cửa của x-3, chưa có thì '-'
         const nLevels = betState.levels.length;
-        const holdName = (betState.holdSide === '0') ? 'N'
-            : ((betState.holdSide === '1') ? 'L' : '-');
-        // mức 1 = L/N · mức 2 = x-4 · mức 3 = x-3 · mức 4 trở đi = cửa giữ của x-3
-        const order = ['L/N', 'x-4', 'x-3'];
-        for (let i = 3; i < nLevels; i++) {
-            if (i === 3) {
-                // mức 4 = NGƯỢC x-3 (holdSide đang là cửa của kỳ vừa ra → đảo lại)
-                order.push(betState.holdSide === '1' ? 'N' : (betState.holdSide === '0' ? 'L' : '-'));
-            } else {
-                order.push(holdName);   // mức 5 trở đi = TRÙNG x-3
-            }
+        // chip = Ô của hàng: ô 1..5 · cửa do hàng quyết định (L hoặc N)
+        const pickRow = (pick && pick.rule === 'row') ? pick : null;
+        const rowName = pickRow ? (pickRow.side === '1' ? 'L' : (pickRow.side === '0' ? 'N' : '-')) : '-';
+        const order = [];
+        const curCell = pickRow ? pickRow.cell : 0;
+        for (let i = 0; i < nLevels; i++) {
+            const n0 = i + 1;
+            if (n0 > boardCols()) { order.push('-'); continue; }
+            order.push((n0 === curCell) ? (n0 + '·' + rowName) : String(n0));
         }
-        const cur = (betState.mode === 'rule' || betState.mode === 'rule3' || betState.mode === 'L')
-            ? betState.mode : 'normal';
-        const curName = cur === 'rule' ? 'x-4' : (cur === 'rule3' ? 'x-3' : (cur === 'L' ? 'L' : 'L/N'));
         // chip sáng = đúng cột của MỨC đang đánh (cũng là cột của nhánh đang ở)
-        const lvCol = Math.max(0, Math.min(nLevels - 1, (betState.pending ? (betState.pending.lv || 0) : betState.lv)));
+        const lvCol = Math.max(0, Math.min(nLevels - 1,
+            (pickRow && pickRow.cell) ? (pickRow.cell - 1)
+            : (betState.pending ? Math.max(0, (betState.pending.cell || 1) - 1) : betState.lv)));
         let chips = '';
         for (let i = 0; i < order.length; i++) {
             const on = (i === lvCol);
@@ -3937,52 +3859,92 @@
             + (note ? '<div class="w-note">' + note + '</div>' : '')
             + '<div class="w-note">' + lvLine + '</div>';
     }
+    // ===== LOGIC HÀNG =====
+    //  · Mỗi hàng = 5 ô STT liên tiếp, ô ĐẦU hàng là số tròn chục (…070, …080)
+    //  · Hàng có ô đầu là 0 → đánh LỚN · hàng còn lại → đánh NHỎ (so le L-N-L-N)
+    //  · Hàng đánh N: đánh N ô 1→5, THUA mới sang ô kế; THẮNG thì dừng, chờ sang hàng mới
+    //  · Hàng đánh L: đánh L ở ô 1, thua cũng sang ô kế
+    //  · Mức cược = số ô: mức 1 ↔ ô 1 … mức 5 ↔ ô 5 · thua ô 5 → về mức 1 + chờ hàng mới
+    //  · Đang chờ hàng mới mà kỳ tới vẫn thuộc hàng cũ → hiện '-', không đánh
+    function boardCols() { return perRow || 5; }
+
+    // số ô mỗi hàng (dùng cho mọi phép tính hàng)
+    function rowWidth() { const n = BigInt(boardCols()); return n > 0n ? n : 5n; }
+
+    // mã kỳ của ô ĐẦU hàng chứa `issue` (số tròn chục)
+    function rowStartOf(issue) {
+        const t = String(issue || '');
+        if (!/^\d+$/.test(t)) return '';
+        try {
+            const n = BigInt(t), w = rowWidth();
+            return (n - (n % w)).toString();
+        } catch (e) { return ''; }
+    }
+
+    // ô thứ mấy trong hàng (1..5)
+    function cellNoOf(issue) {
+        const st = rowStartOf(issue);
+        if (!st) return 0;
+        try { return Number(BigInt(String(issue)) - BigInt(st)) + 1; } catch (e) { return 0; }
+    }
+
+    // cửa của HÀNG chứa `issue`: ô đầu (số tròn chục) tận cùng 0 → LỚN · còn lại → NHỎ
+    function rowSideOf(issue) {
+        const st = rowStartOf(issue);
+        if (!st) return '';
+        // ô đầu hàng = số tròn chục (STT tận cùng 0) → hàng LỚN · còn lại → hàng NHỎ
+        const stt = pad3(st);                       // 3 số cuối của STT
+        if (!stt) return '';
+        return (stt.charAt(stt.length - 1) === '0') ? '1' : '0';
+    }
+
+    // kỳ dùng để ĐẶT — MỘT nguồn duy nhất cho cả betNextPick và betPlace
+    // ưu tiên kỳ ĐANG CHẠY (đồng hồ) nếu bảng chưa có kết quả kỳ đó; nếu không lấy kỳ kế của kỳ cuối đã có
+    function betPickIssue() {
+        const open = (typeof clockIssue === 'string') ? clockIssue : '';
+        if (open && !data.has(open)) return open;
+        return nextIssueAfterBoard() || '';
+    }
+
+    // kỳ SẮP ĐÁNH thật: kỳ kế tiếp của kỳ cuối đã có kết quả trong bảng
+    function nextIssueAfterBoard() {
+        const k = betLastDone();
+        if (!k) return '';
+        try {
+            const t = String(k);
+            let nx = (BigInt(t) + 1n).toString();
+            while (nx.length < t.length) nx = '0' + nx;
+            return nx;
+        } catch (e) { return ''; }
+    }
+
     function betNextPick() {
-        const r = betRecent4();
-        if (!r || !r.bx || !r.bx1) return null;
-        if (betState.pending) return { side: betState.pending.side, why: 'đang chờ kết quả kỳ ' + pad3(betState.pending.issue), locked: true, r: r };
-        // SAU x-3: đánh theo KẾT QUẢ KỲ VỪA RA (vd kỳ 12 ra L/N và thua → kỳ 13 đánh theo kỳ 12)
-        if (betState.mode === 'L') {
-            const hold = (betState.holdSide === '1' || betState.holdSide === '0') ? betState.holdSide : '';
-            if (!hold) {
-                // CHƯA có kết quả kỳ x-3 → chưa biết đánh L hay N → hiện '-'
-                return {
-                    side: '', locked: true, r: r, rule: 'L',
-                    why: 'thua ở x-3 nhưng <b>chưa có kết quả kỳ x-3</b> → chưa xác định được L hay N'
-                        + ' (đang hiện <b>-</b>)'
-                };
-            }
-            // MỨC 4: đánh NGƯỢC với x-3 · mức 5 trở đi: đánh TRÙNG x-3
-            const lvNow = betState.pending ? (betState.pending.lv || 0) : betState.lv;
-            if (lvNow === 3) {
-                // MỨC 4 = NGƯỢC lại cửa x-3 đang giữ (mức 5 trở đi mới trùng lại)
-                const rev = (hold === '1') ? '0' : '1';
-                const hi2 = betState.holdIssue;
-                const hv2 = hi2 ? data.get(String(hi2)) : '';
-                return {
-                    side: rev, locked: false, r: r, rule: 'L',
-                    why: 'mức <b>4</b> → <b>NGƯỢC x-3</b>'
-                        + (hi2 ? ' (cửa x-3 = kỳ <b>' + pad3(hi2) + '</b>' : '')
-                        + (hv2 !== '' && hv2 !== undefined && hv2 !== null ? ' ra <b>' + hv2 + '</b> (<b>' + sideName(bitOf(hv2)) + '</b>)' : '')
-                        + (hi2 ? ')' : '') + ' ⇒ <b>' + sideName(rev) + '</b>'
-                        + ' · từ <b>mức 5</b> quay lại <b>trùng x-3</b> (' + sideName(hold) + ')'
-                };
-            }
-            const nm = (hold === '1') ? 'LỚN' : 'NHỎ';
-            const hi = betState.holdIssue;
-            const hv = hi ? data.get(String(hi)) : '';
-            return {
-                side: hold, locked: false, r: r, rule: 'L',
-                why: 'thua ở <b>x-3</b>' + (hi ? ' · kỳ <b>' + pad3(hi) + '</b>' : '')
-                    + (hv !== '' && hv !== undefined && hv !== null ? ' ra <b>' + hv + '</b> (<b>' + sideName(bitOf(hv)) + '</b>)' : '')
-                    + ' → <b>mức 5 trở đi đánh TRÙNG x-3: ' + nm + '</b> hết <b>mức '
-                    + betState.levels.length + '</b> hoặc tới khi <b>thắng</b> → về mức 1 + về L/N'
-            };
+        const oIssue = betPickIssue();
+        if (betState.pending) return { side: betState.pending.side, why: 'đang chờ kết quả kỳ ' + pad3(betState.pending.issue), locked: true, r: null };
+        if (!oIssue) return null;
+
+        const st = rowStartOf(oIssue);
+        const stKey = st ? pad3(st) : '';          // so theo STT (3 số cuối) cho khớp bản lưu
+        // đã xong hàng cũ → chỉ đánh khi đã SANG HÀNG MỚI
+        if (betState.waitRow && stKey && stKey !== betState.waitRow) {
+            betState.waitRow = '';
+            betSave();
         }
-        if (betState.mode === 'rule' || betState.mode === 'rule3') return betPickRule(r, betState.mode);
+        if (betState.waitRow && stKey && betState.waitRow === stKey) {
+            return { side: '', locked: true, r: null, rule: 'row',
+                why: 'đã xong hàng <b>' + pad3(st) + '</b> → <b>chờ sang hàng mới</b> (kỳ kế tiếp vẫn ở hàng cũ nên hiện <b>-</b>)' };
+        }
+        const side = rowSideOf(oIssue);
+        if (!side) return { side: '', locked: true, r: null, rule: 'row', why: 'chưa xác định được hàng của kỳ <b>' + pad3(oIssue) + '</b>' };
+
+        const cell = cellNoOf(oIssue);
+        const isN = (side === '0');
         return {
-            side: r.bx, locked: false, r: r, rule: 'normal',
-            why: 'kỳ <b>' + pad3(r.x) + '</b> ra <b>' + r.dx + '</b> (' + sideName(r.bx) + ')'
+            side: side, locked: false, r: null, rule: 'row', row: st, cell: cell,
+            why: 'hàng <b>' + pad3(st) + '–' + pad3(String(Number(st) + boardCols() - 1)) + '</b>'
+                + ' · ô đầu <b>' + pad3(st) + '</b> là số tròn chục → hàng đánh <b>' + (isN ? 'NHỎ' : 'LỚN') + '</b>'
+                + ' · đang ở <b>ô ' + cell + '/' + boardCols() + '</b>'
+                + (isN ? ' <i>(N cho cả hàng, thua mới sang ô kế · thắng thì chờ hàng mới)</i>' : '')
         };
     }
 
@@ -4135,76 +4097,31 @@
         try { setTimeout(function () { balFetch(true); }, 1200); } catch (e) {}
 
         let note = '';
-        const last = betState.levels.length - 1;
-        const wasLast = (p.lv >= last);           // phiếu vừa rồi ở mức CUỐI
-        if (p.mode === 'L') {
-            // ===== GIAI ĐOẠN ĐÁNH L: thua ở x-3 → cứ đánh L, lên mức cho tới MỨC CUỐI =====
-            if (win) {
-                // thắng trong giai đoạn giữ cửa → về mức 1 + về L/N
-                betState.lv = 0; betState.mode = 'normal'; betState.ruleLoss = 0; betState.holdSide = ''; betState.holdIssue = '';
-                betState.lv4rev = false; betState.lv4Issue = '';
-                note = ' · thắng khi đang giữ cửa → về mức 1 VÀ về L/N';
-            } else if (wasLast) {
-                // thua ở MỨC CUỐI → hết giai đoạn giữ cửa → về mức 1 + về L/N
-                betState.lv = 0; betState.mode = 'normal'; betState.ruleLoss = 0; betState.holdSide = ''; betState.holdIssue = '';
-                betState.lv4rev = false; betState.lv4Issue = '';
-                note = ' · thua ở MỨC CUỐI (' + (last + 1) + '/' + betState.levels.length
-                    + ') → về mức 1 VÀ về L/N';
-            } else {
-                // còn mức → GIỮ NGUYÊN đúng 1 cửa đã chốt (không đọc lại kết quả từng kỳ)
-                // vd mức 3 ra NHỎ → mức 4, 5, 6 đều NHỎ cho tới khi thắng / hết mức
-                betState.lv = p.lv + 1;
-                betState.lv4rev = false;      // từ mức 5 trở đi: TRÙNG x-3
-                note = ' · thua → vẫn đánh ' + sideName(betState.holdSide) + ' · lên mức '
-                    + (betState.lv + 1) + '/' + betState.levels.length;
-            }
-        } else if (win) {
-            // THẮNG: về mức 1 + quay lại đánh theo L/N kỳ trước
-            const wasRule = (p.mode === 'rule' || p.mode === 'rule3');
+        const nCols = boardCols();
+        const cellNo = (p.cell || 1);           // ô 1..5 của ván vừa rồi
+        const rowSt = pad3(p.rowStart || rowStartOf(p.issue));
+        if (win) {
+            // THẮNG → về mức 1, ĐỨNG CHỜ sang hàng mới
             betState.lv = 0;
-            betState.mode = 'normal';
-            betState.ruleLoss = 0;
-            note = wasLast
-                ? ' · thắng ở MỨC CUỐI → về mức 1'
-                : (wasRule
-                    ? ' · thắng ở nhánh ' + (p.mode === 'rule3' ? 'x-3' : 'x-4') + ' → về mức 1 VÀ quay về L/N'
-                    : ' · thắng → về mức 1, đánh theo L/N');
+            betState.mode = 'row';
+            betState.waitRow = rowSt;
+            note = ' · THẮNG ở ô ' + cellNo + ' → về mức 1, chờ sang hàng mới';
+        } else if (cellNo >= nCols) {
+            // THUA ở Ô CUỐI của hàng → về mức 1 + chờ sang hàng mới
+            betState.lv = 0;
+            betState.mode = 'row';
+            betState.waitRow = rowSt;
+            note = ' · thua ở Ô CUỐI (' + cellNo + '/' + nCols + ') → về mức 1, chờ sang hàng mới';
         } else {
-            // THUA: luôn GẤP THẾP lên mức kế tiếp (không reset theo nhánh)
-            if (p.lv >= last) {
-                betState.lv = 0;
-                note = ' · thua ở MỨC CUỐI (' + (last + 1) + '/' + betState.levels.length + ') → về mức 1';
-            } else {
-                betState.lv = p.lv + 1;
-                note = ' · thua → lên mức ' + (betState.lv + 1) + '/' + betState.levels.length;
-            }
-            // THUA: L/N → x-4 → x-3 → thua ở x-3 → GIAI ĐOẠN ĐÁNH L tới mức cuối
-            // dùng nhánh LÚC ĐẶT phiếu này (p.mode), không phụ thuộc biến trạng thái
-            const branch = (p.mode === 'rule' || p.mode === 'rule3') ? p.mode : 'normal';
-            if (branch === 'normal') {
-                betState.mode = 'rule';
-                betState.ruleLoss = 1;
-                note += ' · chuyển sang gỡ bước 1: so x với x-4';
-            } else if (branch === 'rule') {
-                betState.mode = 'rule3';
-                betState.ruleLoss = 2;
-                note += ' · thua ở x-4 → gỡ bước 2: dịch 1 bước (x-4→x-3, x-3→x-2)';
-            } else {
-                // đang ở x-3 mà vẫn thua → cửa giữ = KẾT QUẢ GAME CỦA KỲ VỪA RA (kỳ mình vừa cược)
-                //   vd: đang dùng x-3 mà kỳ 12 ra L/N và thua → kỳ 13 đánh theo kết quả kỳ 12.
-                //   nên đọc bằng mã kỳ của phiếu (p.issue), KHÔNG đọc bx3 (đã tụt xuống x-4).
-                const keep = bitOfIssue(p.issue) || ((betRecent4() || {}).bx) || '1';
-                betState.holdSide = keep;
-                betState.holdIssue = String(p.issue);
-                betState.mode = 'L';
-                betState.ruleLoss = 3;
-                betState.lv4rev = true;                    // mức 4 kế tiếp: NGƯỢC x-3
-                betState.lv4Issue = (betRecent4() || {}).x3 || '';
-                note += ' · thua ở x-3 · kỳ ' + pad3(p.issue) + ' ra ' + digit + ' (' + sideName(keep)
-                    + ') → đánh theo kết quả kỳ ' + pad3(p.issue) + ': chỉ đánh ' + sideName(keep)
-                    + ' tới mức cuối (mức ' + (betState.lv + 1) + '/' + betState.levels.length + ')';
-            }
+            // THUA → sang Ô kế tiếp (cũng là mức kế tiếp)
+            betState.lv = Math.min(p.lv + 1, betState.levels.length - 1);
+            betState.mode = 'row';
+            betState.waitRow = '';
+            note = ' · THUA ở ô ' + cellNo + '/' + nCols + ' → đánh sang ô ' + (cellNo + 1)
+                + ' · mức ' + (betState.lv + 1) + '/' + betState.levels.length;
         }
+        betState.ruleLoss = 0;
+
         betState.hist.unshift({
             issue: String(p.issue), side: p.side, lv: p.lv + 1,
             stake: p.stake, digit: digit, win: win, mode: p.mode, bal: isFinite(balState.value) ? balState.value : null
@@ -4259,19 +4176,18 @@
             betStatus('ví ảo không đủ cho mức ' + betFmt(stake) + ' (còn ' + balDots(betState.bal) + ')', 'warn');
             return;
         }
-        const issue = betNextOpenIssue() || betNewestIssue();
+        // PHẢI dùng cùng nguồn kỳ với betNextPick (nếu không, ô/hàng bị lệch)
+        const issue = betPickIssue() || betNextOpenIssue() || betNewestIssue();
         if (!issue) { betStatus('chưa có kỳ nào để đặt cược', 'warn'); return; }
         if (data.has(String(issue))) { betStatus('kỳ ' + pad3(issue) + ' đã có kết quả — chờ kỳ mới', 'warn'); return; }
+        // ô thứ mấy trong hàng + mã ô đầu hàng (để biết khi nào sang hàng mới)
+        const _rowSt = rowStartOf(String(issue));
+        const _cellNo = cellNoOf(String(issue));
         // ví ẢO: trừ tiền khi đặt (mô phỏng)
         betState.bal -= stake;
         betState.pending = {
             issue: String(issue), side: side, lv: betState.lv, stake: stake,
-            mode: (mode === 'rule' || mode === 'rule3' || mode === 'L') ? mode
-                : ((betState.mode === 'rule' || betState.mode === 'rule3' || betState.mode === 'L') ? betState.mode : 'normal'),
-            // mốc kỳ LÚC ĐẶT — chốt ván xong kỳ mới đã về nên x-3/x-4 bị lệch 1 kỳ
-            xIssue: (function () { const rr = betRecent4(); return rr ? rr.x : ''; })(),
-            x3Issue: (function () { const rr = betRecent4(); return rr ? rr.x3 : ''; })(),
-            x4Issue: (function () { const rr = betRecent4(); return rr ? rr.x4 : ''; })()
+            mode: 'row', cell: _cellNo, rowStart: _rowSt,
         };
         betSave();
         betRender();
@@ -4510,5 +4426,5 @@
     init();
 })();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a619d1d399082637',t:'MTc5NTg3MzU5NQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a619d1d399082637',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6205205d9a18a4c',t:'MTc5NTk0MTc2MA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6205205d9a18a4c',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a619d1d399082637',t:'MTc5NTg3MzU5NQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a619d1d399082637',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
