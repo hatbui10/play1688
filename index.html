@@ -177,20 +177,18 @@
         }
         .cell[data-tri="1"] .v { color: #451a03 !important; }
         .cell[data-tri="1"] .stt { color: #6b4a00 !important; opacity: 1; }
-        /* TỔ HỢP: LỚN = đỏ · NHỎ = xanh */
-        .cell[data-combo="big"] {
-            background: linear-gradient(180deg, #fca5a5, #ef4444) !important;
-            border-color: #b91c1c !important;
+        /* HÀNG TRÊN (chứa mẫu 111) của cặp khớp → TÍM ĐẬM */
+        .cell[data-tri-up="1"] {
+            background: linear-gradient(180deg, #a78bfa, #7c3aed) !important;
+            border-color: #6d28d9 !important;
         }
-        .cell[data-combo="big"] .v { color: #450a0a !important; }
-        .cell[data-combo="big"] .stt { color: #7f1d1d !important; opacity: 1; }
-        .cell[data-combo="small"] {
-            background: linear-gradient(180deg, #a5f3fc, #22d3ee) !important;
-            border-color: #0891b2 !important;
+        .cell[data-tri-up="1"] .v { color: #2e1065 !important; }
+        .cell[data-tri-up="1"] .stt { color: #4c1d95 !important; opacity: 1; }
+        /* ô khớp cả 2 (chồng lấn) → ưu tiên tông VÀNG của hàng khớp */
+        .cell[data-tri="1"][data-tri-up="1"] {
+            background: linear-gradient(180deg, #fde68a, #fbbf24) !important;
+            border-color: #f59e0b !important;
         }
-        .cell[data-combo="small"] .v { color: #083344 !important; }
-        .cell[data-combo="small"] .stt { color: #155e75 !important; opacity: 1; }
-
         /* ===== 1 khung kết quả: danh sách vị trí khớp + đối lập ===== */
         .res-wrap {
             margin-top: 10px; padding: 7px 9px 8px; border-radius: 11px;
@@ -482,10 +480,16 @@
         .pat-tag {
             flex: 0 0 62px; font: 900 8.5px/1.15 system-ui, sans-serif; letter-spacing: .10em;
             color: #64748b; text-align: right;
+            display: flex; align-items: center; justify-content: flex-end;
+            min-height: 52px;
         }
         .pat-tag-up { color: #34d399; }
         .pat-tag-down { color: #7dd3fc; }
         .pat-cells { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; flex: 1 1 auto; min-width: 0; }
+        .pat-cells.pat-fixed .pat-inp {
+            color: #34d399; background: #0a1826; border-color: #1d3d33;
+            cursor: default; user-select: none;
+        }
         .pat-inp {
             width: 100%; min-width: 0; box-sizing: border-box; height: 52px;
             text-align: center; font: 900 24px/1 ui-monospace, Menlo, Consolas, monospace;
@@ -554,55 +558,6 @@
         }
         .pat-hist-row[data-small="1"] { opacity: .92; }
 
-        /* ================= TỔ HỢP ĐÁNH LỚN / NHỎ ================= */
-        .combo-bar {
-            margin: 10px 0 0; padding: 10px 12px 11px; border-radius: 12px;
-            background: linear-gradient(180deg, #101a30, #0c1424);
-            box-shadow: inset 0 0 0 1px #1e3a5f;
-        }
-        .combo-head { display: flex; align-items: baseline; gap: 8px; margin-bottom: 9px; flex-wrap: wrap; }
-        .combo-title { font-size: 12px; font-weight: 900; letter-spacing: .16em; color: #7dd3fc; }
-        .combo-sub { font-size: 11px; font-weight: 700; color: #64748b; }
-        .combo-sub b { color: #fbbf24; letter-spacing: .08em; }
-
-        .combo-cols { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
-        .combo-col {
-            min-width: 0; padding: 8px; border-radius: 10px;
-            background: #0b1424; box-shadow: inset 0 0 0 1px #1e3a5f;
-        }
-        .combo-col[data-side="big"] { box-shadow: inset 0 0 0 1px #7f1d1d; }
-        .combo-col[data-side="small"] { box-shadow: inset 0 0 0 1px #0e7490; }
-        .combo-lab {
-            display: flex; align-items: center; gap: 5px; margin-bottom: 7px;
-            font: 900 10px/1 system-ui, sans-serif; letter-spacing: .12em; color: #94a3b8;
-        }
-        .combo-col[data-side="big"] .combo-lab b { color: #fca5a5; }
-        .combo-col[data-side="small"] .combo-lab b { color: #67e8f9; }
-        .dot { width: 6px; height: 6px; border-radius: 50%; flex: 0 0 auto; }
-        .dot-big { background: #ef4444; box-shadow: 0 0 6px rgba(239,68,68,.8); }
-        .dot-small { background: #06b6d4; box-shadow: 0 0 6px rgba(6,182,212,.8); }
-
-        .combo-ta {
-            display: block; width: 100%; box-sizing: border-box;
-            min-height: 74px; max-height: 132px; overflow-y: auto;
-            resize: vertical;
-            font: 900 14px/30px ui-monospace, Menlo, Consolas, monospace;
-            letter-spacing: .08em; text-indent: .08em;
-            white-space: pre-wrap; word-break: break-all;
-            color: #e2e8f0; background: #060d18;
-            border: 2px solid #24405f; border-radius: 8px;
-            padding: 3px 4px; outline: none; caret-color: #fbbf24;
-        }
-        .combo-col[data-side="big"] .combo-ta:focus { border-color: #ef4444; box-shadow: 0 0 0 3px rgba(239,68,68,.18); }
-        .combo-col[data-side="small"] .combo-ta:focus { border-color: #06b6d4; box-shadow: 0 0 0 3px rgba(6,182,212,.18); }
-        .combo-ta::placeholder { color: #25384f; letter-spacing: .10em; text-indent: 0; font-size: 12px; }
-        .combo-foot {
-            margin-top: 6px; font: 700 10.5px/1.35 system-ui, sans-serif; color: #64748b;
-            min-height: 14px;
-        }
-        .combo-foot b { color: #fde047; }
-        .combo-foot[data-kind="bad"] { color: #fca5a5; }
-        .combo-foot[data-kind="ok"] { color: #34d399; }
     </style>
 </head>
 <body>
@@ -642,16 +597,13 @@
             <div class="pat-stack">
                 <div class="pat-line">
                     <span class="pat-tag pat-tag-up">HÀNG TRÊN</span>
-                    <div class="pat-cells">
-                        <input class="pat-inp" id="patUp0" type="text"
-                               inputmode="numeric" autocomplete="off" autocorrect="off"
-                               spellcheck="false" maxlength="1" aria-label="hàng trên ô 1" placeholder="1">
-                        <input class="pat-inp" id="patUp1" type="text"
-                               inputmode="numeric" autocomplete="off" autocorrect="off"
-                               spellcheck="false" maxlength="1" aria-label="hàng trên ô 2" placeholder="1">
-                        <input class="pat-inp" id="patUp2" type="text"
-                               inputmode="numeric" autocomplete="off" autocorrect="off"
-                               spellcheck="false" maxlength="1" aria-label="hàng trên ô 3" placeholder="1">
+                    <div class="pat-cells pat-fixed">
+                        <input class="pat-inp" id="patUp0" type="text" value="1"
+                               readonly tabindex="-1" aria-label="hàng trên ô 1 (cố định 111)" data-v="1">
+                        <input class="pat-inp" id="patUp1" type="text" value="1"
+                               readonly tabindex="-1" aria-label="hàng trên ô 2 (cố định 111)" data-v="1">
+                        <input class="pat-inp" id="patUp2" type="text" value="1"
+                               readonly tabindex="-1" aria-label="hàng trên ô 3 (cố định 111)" data-v="1">
                     </div>
                 </div>
                 <div class="pat-line">
@@ -679,30 +631,6 @@
                 <span class="pat-hist-chip" id="patHistChip">0</span>
             </div>
             <div class="pat-hist-list" id="patHistList"></div>
-        </div>
-    </section>
-
-    <!-- ================= TỔ HỢP ĐÁNH LỚN / NHỎ ================= -->
-    <section class="combo-bar" id="comboBar">
-        <div class="combo-head">
-            <span class="combo-title">TỔ HỢP ĐÁNH</span>
-            <span class="combo-sub">mỗi ô 1 chữ số · cách nhau bằng <b>***</b></span>
-        </div>
-        <div class="combo-cols">
-            <div class="combo-col" data-side="big">
-                <div class="combo-lab"><span class="dot dot-big"></span>ĐÁNH <b>LỚN</b></div>
-                <textarea class="combo-ta" id="comboBig" spellcheck="false" autocomplete="off"
-                          inputmode="numeric" aria-label="tổ hợp đánh LỚN"
-                          placeholder="111***101***0010"></textarea>
-                <div class="combo-foot" id="comboBigFoot"></div>
-            </div>
-            <div class="combo-col" data-side="small">
-                <div class="combo-lab"><span class="dot dot-small"></span>ĐÁNH <b>NHỎ</b></div>
-                <textarea class="combo-ta" id="comboSmall" spellcheck="false" autocomplete="off"
-                          inputmode="numeric" aria-label="tổ hợp đánh NHỎ"
-                          placeholder="000***110***0101"></textarea>
-                <div class="combo-foot" id="comboSmallFoot"></div>
-            </div>
         </div>
     </section>
 
@@ -811,6 +739,7 @@
     // =====================================================================
     let perRow = 5;                 // số ô trên 1 hàng
     let triMarked = [];             // các ô đang được tô (khi hàng khớp dãy nhị phân)
+    let triUpMarked = [];           // các ô HÀNG TRÊN (mẫu) đang được tô kèm
     let rows = Math.ceil(TOTAL_CELLS / 5);   // số hàng = 2000 / số ô mỗi hàng
     let bitMode = 'big';            // big = Lớn/Nhỏ · odd = Chẵn/Lẻ
     let pattern = '';               // mẫu nhị phân người dùng nhập
@@ -1678,7 +1607,6 @@
         boardPerRow = perRow;
         // ---- TÔ MÀU: mỗi hàng khớp dãy 3 số nhị phân đang nhập (sau khi ô đã có số mới) ----
         try { patRepaint(); } catch (e) {}
-        try { comboRepaint(); } catch (e) {}
         shiftNote = full ? 'vẽ lại toàn bộ' : ('điền vào ô trống · ' + keys.length + ' ô đã có số');
         if (!full) { try { diag('bảng: ' + shiftNote + ' (không vẽ lại)'); } catch (e) {} }
 
@@ -1697,6 +1625,14 @@
     // =====================================================================
     const posState = { hit: [], opp: [], hitIdx: 0, oppIdx: 0 };
 
+    // hàng CÓ SỐ gần nhất phía trên (bỏ qua hàng trống) — dùng cho "hàng trên" của tổ hợp
+    function rowBitsAbove(r) {
+        for (let k = r - 1; k >= 0; k--) {
+            const b = rowBitsOf(k);
+            if (b && b.length === perRow) return { r: k, bits: b };
+        }
+        return null;
+    }
     function rowBitsOf(r) {
         const bits = [];
         for (let c = 0; c < perRow; c++) {
@@ -2812,12 +2748,22 @@
     function patHistLoad() {
         try {
             const a = JSON.parse(localStorage.getItem('vn168_pathist_v1') || '[]');
-            if (Array.isArray(a)) patHist = a.filter(function (x) { return x && isFinite(x.r) && isFinite(x.c); }).slice(0, 200);
+            // CHỈ giữ dòng có ĐỦ 2 điều kiện: tổ hợp khớp VÀ hàng trên = 111
+            if (Array.isArray(a)) {
+                patHist = a.filter(function (x) {
+                    return x && isFinite(x.r) && isFinite(x.c)
+                        && x.up === '111' && x.dn && String(x.dn).length === PAT_N;
+                }).slice(0, 200);
+            }
         } catch (e) { patHist = []; }
     }
     function patHistRender() {
         const box = $('patHistBox'), list = $('patHistList'), chip = $('patHistChip');
         if (!box || !list) return;
+        // chỉ giữ dòng thoả: hàng trên = 111 VÀ tổ hợp dưới đủ 3 số
+        patHist = patHist.filter(function (x) {
+            return x && x.up === '111' && x.dn && String(x.dn).length === PAT_N;
+        });
         if (!patHist.length) { box.hidden = true; list.textContent = ''; if (chip) chip.textContent = '0'; return; }
         box.hidden = false;
         if (chip) chip.textContent = String(patHist.length) + ' vị trí';
@@ -2850,231 +2796,7 @@
     }
 
     // =====================================================================
-    //  TỔ HỢP ĐÁNH LỚN / NHỎ  (2 cột · mỗi ô 1 chữ số · cách nhau bằng ***)
-    //   · Trái = tổ hợp cho cửa LỚN (sơn đỏ)  · Phải = tổ hợp cho cửa NHỎ (sơn xanh)
-    //   · Khớp chồng lấn thì gộp ô · 1 ô khớp cả 2 bên → ưu tiên LỚN
-    // =====================================================================
-    const COMBO_LS = 'vn168_combo_v1';
-    let comboBig = [];
-    let comboSmall = [];
-    let comboMarked = [];
-
-    function comboParse(txt) {
-        const parts = String(txt || '').split(/\*+/);
-        const out = [];
-        for (let i = 0; i < parts.length; i++) {
-            const d = parts[i].replace(/[^0-9]/g, '');
-            if (d) out.push(d);
-        }
-        return out;
-    }
-
-    function comboReadInputs() {
-        const bg = $('comboBig'), sm = $('comboSmall');
-        comboBig = bg ? comboParse(bg.value) : [];
-        comboSmall = sm ? comboParse(sm.value) : [];
-    }
-
-    function comboFoot(side) {
-        const box = $('combo' + (side === 'big' ? 'Big' : 'Small') + 'Foot');
-        if (!box) return;
-        const list = (side === 'big') ? comboBig : comboSmall;
-        if (!list.length) {
-            box.setAttribute('data-kind', '');
-            box.textContent = 'chưa nhập tổ hợp nào';
-            return;
-        }
-        const lens = {};
-        for (let i = 0; i < list.length; i++) lens[list[i].length] = (lens[list[i].length] || 0) + 1;
-        const parts = Object.keys(lens).sort(function (a, b) { return Number(a) - Number(b); })
-            .map(function (L) { return L + ' số × ' + lens[L]; });
-        const bad = list.some(function (d) { return d.length > perRow; });
-        box.setAttribute('data-kind', bad ? 'bad' : 'ok');
-        box.innerHTML = '<b>' + list.length + '</b> tổ hợp · ' + parts.join(' · ')
-            + (bad ? ' · <b>!</b> dài hơn ' + perRow + ' cột' : '');
-    }
-
-    function comboClearMarks() {
-        for (let i = 0; i < comboMarked.length; i++) {
-            const m = comboMarked[i];
-            try { cellEls[m[0]][m[1]].box.removeAttribute('data-combo'); } catch (e) {}
-        }
-        comboMarked = [];
-    }
-
-    function comboRowDigits(r) {
-        const bits = rowBitsOf(r);
-        if (!bits || bits.length !== perRow) return '';
-        let out = '';
-        for (let c = 0; c < perRow; c++) out += cellEls[r][c].val.textContent;
-        return out;
-    }
-
-    function comboMatchCols(rowDigits, p) {
-        const out = [];
-        if (!rowDigits || !p || p.length > rowDigits.length) return out;
-        for (let c = 0; c + p.length <= rowDigits.length; c++) {
-            if (rowDigits.substr(c, p.length) === p) {
-                for (let k = 0; k < p.length; k++) {
-                    const cc = c + k;
-                    if (out.indexOf(cc) < 0) out.push(cc);
-                }
-            }
-        }
-        return out;
-    }
-
-    function comboRepaint() {
-        comboClearMarks();
-        if (!comboBig.length && !comboSmall.length) { comboFoot('big'); comboFoot('small'); return; }
-        let nb = 0, ns = 0;
-        for (let r = 0; r < rows; r++) {
-            const digits = comboRowDigits(r);
-            if (!digits) continue;
-            const hitB = {}, hitS = {};
-            for (let i = 0; i < comboBig.length; i++) {
-                const cs = comboMatchCols(digits, comboBig[i]);
-                for (let k = 0; k < cs.length; k++) hitB[cs[k]] = 1;
-            }
-            for (let i = 0; i < comboSmall.length; i++) {
-                const cs = comboMatchCols(digits, comboSmall[i]);
-                for (let k = 0; k < cs.length; k++) hitS[cs[k]] = 1;
-            }
-            for (let c = 0; c < perRow; c++) {
-                const side = hitB[c] ? 'big' : (hitS[c] ? 'small' : '');
-                if (!side) continue;
-                cellEls[r][c].box.setAttribute('data-combo', side);
-                comboMarked.push([r, c]);
-                if (side === 'big') nb++; else ns++;
-            }
-        }
-        const fb = $('comboBigFoot'), fm = $('comboSmallFoot');
-        if (fb && comboBig.length) {
-            fb.setAttribute('data-kind', 'ok');
-            fb.innerHTML = '<b>' + comboBig.length + '</b> tổ hợp · tô <b>' + nb + '</b> ô'
-                + (comboBig.some(function (d) { return d.length > perRow; }) ? ' · <b>!</b> dài hơn ' + perRow + ' cột' : '');
-        }
-        if (fm && comboSmall.length) {
-            fm.setAttribute('data-kind', 'ok');
-            fm.innerHTML = '<b>' + comboSmall.length + '</b> tổ hợp · tô <b>' + ns + '</b> ô'
-                + (comboSmall.some(function (d) { return d.length > perRow; }) ? ' · <b>!</b> dài hơn ' + perRow + ' cột' : '');
-        }
-    }
-
-    function comboSave() {
-        try {
-            const bg = $('comboBig'), sm = $('comboSmall');
-            localStorage.setItem(COMBO_LS, JSON.stringify({
-                big: bg ? bg.value : '', small: sm ? sm.value : ''
-            }));
-        } catch (e) {}
-    }
-
-    function comboLoad() {
-        try {
-            const o = JSON.parse(localStorage.getItem(COMBO_LS) || 'null');
-            if (!o) return;
-            const bg = $('comboBig'), sm = $('comboSmall');
-            if (bg && typeof o.big === 'string') bg.value = o.big;
-            if (sm && typeof o.small === 'string') sm.value = o.small;
-        } catch (e) {}
-    }
-
-    // ---- tự thêm *** sau mỗi nhóm đủ 3 số (khung TỔ HỢP) -------------
-    //  vd gõ "111" -> "111***" ; gõ tiếp "000" -> "111***000***"
-    function comboSplitForStars(txt) {
-        const s = String(txt || '');
-        let out = '';
-        let buf = '';
-        for (let i = 0; i < s.length; i++) {
-            const ch = s[i];
-            if (ch >= '0' && ch <= '9') {
-                buf += ch;
-                if (buf.length === 3) { out += buf + '***'; buf = ''; }
-            } else if (ch === '*') {
-                out += buf; buf = '';
-                if (!/\*{3}$/.test(out)) out += (out === '' ? '' : '***');
-                while (/\*{4,}$/.test(out)) out = out.slice(0, -1);
-            }
-        }
-        return out + buf;
-    }
-    function comboPretty(txt) {
-        let s = String(txt || '').replace(/[^0-9*]/g, '');
-        s = s.replace(/\*{3,}/g, '***');
-        return comboSplitForStars(s);
-    }
-    // giữ con trỏ ở cuối nếu người dùng đang gõ ở cuối
-    function comboAutoStar(el) {
-        if (!el) return;
-        const before = el.value;
-        const caretEnd = (el.selectionStart === before.length);
-        const pretty = comboPretty(before);
-        if (pretty === before) return;
-        el.value = pretty;
-        try {
-            const pos = caretEnd ? pretty.length : Math.min(el.selectionStart || 0, pretty.length);
-            el.setSelectionRange(pos, pos);
-        } catch (e) {}
-    }
-    function comboKey(el, e) {
-        if (!el) return;
-        if (e.key === 'Backspace') {
-            const v = el.value;
-            const st = el.selectionStart, en = el.selectionEnd;
-            if (st !== en) return;
-            if (st === 0) { e.preventDefault(); return; }
-            // đang đứng ngay sau "***" của nhóm đủ 3 số → xoá luôn cả nhóm ***
-            const tail = v.slice(0, st);
-            // đứng ngay sau "***" → xoá nguyên nhóm 3 số + 3 dấu
-            if (/\d\*{3}$/.test(tail)) {
-                // xoá "số cuối + ***" để nhóm còn 2 số (không bị format lại)
-                e.preventDefault();
-                const cut = st - 4;
-                const nv = v.slice(0, cut) + v.slice(st);
-                el.value = comboPretty(nv);
-                try { const p = Math.min(cut, el.value.length); el.setSelectionRange(p, p); } catch (e2) {}
-                comboOnInput();
-            }
-            return;
-        }
-        if (e.key.length === 1 && !e.ctrlKey && !e.metaKey) {
-            // đã đủ 3 số trong nhóm hiện tại thì chèn *** trước khi gõ số mới
-            setTimeout(function () { comboAutoStar(el); }, 0);
-        }
-    }
-
-    function comboOnInput() {
-        const bg0 = $('comboBig'), sm0 = $('comboSmall');
-        if (bg0) comboAutoStar(bg0);
-        if (sm0) comboAutoStar(sm0);
-        comboReadInputs();
-        comboFoot('big'); comboFoot('small');
-        comboRepaint();
-        comboSave();
-    }
-
-    function comboInit() {
-        comboLoad();
-        const bg = $('comboBig'), sm = $('comboSmall');
-        if (bg) {
-            bg.addEventListener('input', comboOnInput); bg.addEventListener('change', comboOnInput);
-            bg.addEventListener('keydown', function (e) { comboKey(bg, e); });
-        }
-        if (sm) {
-            sm.addEventListener('input', comboOnInput); sm.addEventListener('change', comboOnInput);
-            sm.addEventListener('keydown', function (e) { comboKey(sm, e); });
-        }
-        comboReadInputs();
-        if (bg) comboAutoStar(bg);
-        if (sm) comboAutoStar(sm);
-        comboReadInputs();
-        comboFoot('big'); comboFoot('small');
-        comboRepaint();
-    }
-
-    // =====================================================================
-    //  3 ô nhập · HAI HÀNG:  hàng TRÊN (mẫu)  +  hàng DƯỚI (dãy tìm)
+    //  3 ô nhập · HAI HÀNG:  hàng TRÊN = 111 cố định  +  hàng DƯỚI (dãy tìm)
     //   · Nhập đủ CẢ 2 hàng mới tìm; thiếu 1 hàng → chưa tìm
     //   · Khớp: 3 ô liền nhau hàng dưới = dãy dưới
     //           VÀ 3 ô CÙNG CỘT hàng trên = mẫu trên
@@ -3082,7 +2804,7 @@
     const PAT_N = 3;
     const patUpEls = [];              // 3 input hàng TRÊN
     const patDnEls = [];              // 3 input hàng DƯỚI
-    const patUpVals = ['', '', ''];
+    const patUpVals = ['1', '1', '1'];   // hàng TRÊN CỐ ĐỊNH = 111 (không nhập được)
     const patDnVals = ['', '', ''];
 
     function patSeqUp() {
@@ -3126,64 +2848,94 @@
             try { cellEls[p[0]][p[1]].box.removeAttribute('data-tri'); } catch (e) {}
         }
         triMarked = [];
+        for (let i = 0; i < triUpMarked.length; i++) {
+            const p = triUpMarked[i];
+            try { cellEls[p[0]][p[1]].box.removeAttribute('data-tri-up'); } catch (e) {}
+        }
+        triUpMarked = [];
     }
 
     function patRepaint() {
         patClearMarks();
         const note = $('patNote');
-        const up = patSeqUp(), dn = patSeqDn();
-        const onlyDn = (!patReadyUp() && patReadyDn());     // CHỈ nhập 3 ô dưới → tìm luôn
+        const up = '111';                    // hàng TRÊN luôn = 111
+        const dn = patSeqDn();
+        const onlyDn = false;                // luôn có mẫu trên 111
 
         if (!patReadyDn()) {
             if (note) {
                 note.setAttribute('data-kind', '');
-                note.textContent = patReadyUp()
-                    ? 'hàng TRÊN đã đủ · nhập tiếp 3 ô HÀNG DƯỚI để tìm'
-                    : 'nhập 3 ô HÀNG DƯỚI để tìm (nhập thêm hàng TRÊN nếu muốn lọc theo mẫu)';
+                const miss = PAT_N - dn.length;
+                note.textContent = dn.length
+                    ? ('hàng TRÊN 1 1 1 · còn ' + miss + ' ô HÀNG DƯỚI nữa')
+                    : 'nhập 3 ô HÀNG DƯỚI (hàng TRÊN mặc định 1 1 1)';
             }
             return;
         }
 
+        // QUÉT TOÀN BẢNG: mọi hàng r có 3 ô liền nhau = tổ hợp nhập → TÔ 3 Ô ĐÓ
+        //   · nếu 3 ô CÙNG CỘT ở hàng r-1 = 111 → tô luôn 3 ô hàng trên (vàng nhạt)
+        //     và GHI LỊCH SỬ vị trí đó
         let rowsHit = 0;
         const L = PAT_N;
-        for (let r = 1; r < rows; r++) {                  // r = hàng DƯỚI
-            const bitsDn = rowBitsOf(r);
-            if (!bitsDn || bitsDn.length !== perRow) continue;
-            const bitsUp = rowBitsOf(r - 1);              // hàng TRÊN
-            if (!onlyDn && (!bitsUp || bitsUp.length !== perRow)) continue;
-            const cols = {};
-            for (let c = 0; c + L <= perRow; c++) {
-                if (bitsDn.substr(c, L) !== dn) continue;          // hàng dưới khớp dãy dưới
-                if (!onlyDn && bitsUp.substr(c, L) !== up) continue; // có mẫu trên mới lọc
-                for (let k = 0; k < L; k++) cols[c + k] = 1;
+        const hitList = [];                 // mốc đã tô + có hàng trên 111 → ghi lịch sử
+        if (rows > 1) {
+            for (let r = 1; r < rows; r++) {                       // r = hàng chứa tổ hợp
+                const bitsDn = rowBitsOf(r);
+                if (!bitsDn || bitsDn.length !== perRow) continue;
+                const above = rowBitsAbove(r);                     // hàng CÓ SỐ gần nhất phía trên
+                const bitsUp = above ? above.bits : '';
+                const upOk = !!above;
+
+                // 1) gom mọi cụm khớp tổ hợp trong hàng này
+                const cols = {};
+                for (let c = 0; c + L <= perRow; c++) {
+                    if (bitsDn.substr(c, L) !== dn) continue;
+                    for (let k = 0; k < L; k++) cols[c + k] = 1;
+                }
+                const cs = Object.keys(cols);
+                if (!cs.length) continue;
+                rowsHit++;
+
+                // 2) tô 3 ô của cụm ở CHÍNH HÀNG NÀY
+                for (let k = 0; k < cs.length; k++) {
+                    const c = Number(cs[k]);
+                    cellEls[r][c].box.setAttribute('data-tri', '1');
+                    triMarked.push([r, c]);
+                }
+
+                // 3) chỗ nào có hàng TRÊN cùng cột = 111 → tô 3 ô phía trên + ghi lịch sử
+                if (upOk) {
+                    for (let c = 0; c + L <= perRow; c++) {
+                        if (bitsDn.substr(c, L) !== dn) continue;
+                        if (bitsUp.substr(c, L) !== up) continue;
+                        for (let k = 0; k < L; k++) {
+                            const cc = c + k;
+                            cellEls[above.r][cc].box.setAttribute('data-tri-up', '1');
+                            triUpMarked.push([above.r, cc]);
+                        }
+                        hitList.push({ r: above.r, c: c, up: up, dn: dn });
+                    }
+                }
             }
-            const cs = Object.keys(cols);
-            if (!cs.length) continue;
-            for (let k = 0; k < cs.length; k++) {
-                const c = Number(cs[k]);
-                cellEls[r][c].box.setAttribute('data-tri', '1');   // tô ở HÀNG DƯỚI (chỗ khớp)
-                triMarked.push([r, c]);
-            }
-            rowsHit++;
         }
         const hits = triMarked.length;
 
-        let upNow = [];
-        try { upNow = patScanUp(onlyDn ? '' : up, dn); } catch (e) {}
+        const upNow = hitList;                              // chỉ mốc CÓ hàng trên 111
         try { patHistAdd(upNow); } catch (e) {}
 
         if (note) {
             const dnTxt = 'dưới <b>' + dn.split('').join(' ') + '</b>';
-            const upTxt = onlyDn ? '' : ('trên <b>' + up.split('').join(' ') + '</b> · ');
+            const upTxt = 'trên <b>' + up.split('').join(' ') + '</b> · ';
             const histTxt = upNow.length
-                ? (' · <b>' + upNow.length + '</b> ' + (onlyDn ? 'vị trí ghi lịch sử' : 'cặp ghi lịch sử'))
+                ? (' · <b>' + upNow.length + '</b> cặp ghi lịch sử')
                 : '';
             if (rowsHit) {
                 note.setAttribute('data-kind', 'ok');
-                note.innerHTML = upTxt + dnTxt + ' → tô <b>' + rowsHit + '</b> hàng (' + hits + ' ô)' + histTxt;
+                note.innerHTML = upTxt + dnTxt + ' → tô <b>' + hits + '</b> ô (' + rowsHit + ' hàng khớp)' + histTxt;
             } else {
                 note.setAttribute('data-kind', 'warn');
-                note.innerHTML = upTxt + dnTxt + ' → không chỗ nào khớp' + histTxt;
+                note.innerHTML = upTxt + dnTxt + ' → không hàng nào khớp tổ hợp' + histTxt;
             }
         }
     }
@@ -3195,6 +2947,7 @@
     }
 
     function patInput(row, i) {
+        if (row === 'up') return;                 // hàng TRÊN cố định 111
         const el = patElsOf(row)[i];
         if (!el) return;
         const vals = patValsOf(row);
@@ -3211,6 +2964,7 @@
     }
 
     function patKey(row, i, e) {
+        if (row === 'up') { e.preventDefault(); return; }   // hàng TRÊN cố định
         const k = e.key;
         const vals = patValsOf(row);
         if (k === 'Backspace') {
@@ -3235,19 +2989,14 @@
     }
 
     function patClearAll() {
-        for (let i = 0; i < PAT_N; i++) { patUpVals[i] = ''; patDnVals[i] = ''; }
-        patPaintInputs(); patRepaint(); patFocus('up', 0);
+        for (let i = 0; i < PAT_N; i++) { patDnVals[i] = ''; }
+        patPaintInputs(); patRepaint(); patFocus('dn', 0);
     }
 
     function patInit() {
         for (let i = 0; i < PAT_N; i++) {
             const a = $('patUp' + i);
-            if (a) {
-                patUpEls[i] = a;
-                a.addEventListener('input', function () { patInput('up', i); });
-                a.addEventListener('keydown', function (e) { patKey('up', i, e); });
-                a.addEventListener('focus', function () { try { a.select(); } catch (e) {} });
-            }
+            if (a) { patUpEls[i] = a; a.value = '1'; a.setAttribute('data-v', '1'); }
             const b = $('pat' + i);
             if (b) {
                 patDnEls[i] = b;
@@ -3261,7 +3010,7 @@
         patPaintInputs();
         try { patHistLoad(); patHistRender(); } catch (e) {}
         patRepaint();
-        try { setTimeout(function () { patFocus('up', 0); }, 60); } catch (e) {}
+        try { setTimeout(function () { patFocus('dn', 0); }, 60); } catch (e) {}
     }
     function init() {
         try { perRow = Math.max(2, Math.min(200, Number(localStorage.getItem(LS_COLS)) || 5)); } catch (e) {}
@@ -3273,8 +3022,6 @@
         buildGrid();
         applyPattern(pattern);
         try { patInit(); } catch (e) {}
-        try { comboInit(); } catch (e) {}
-        try { setTimeout(comboRepaint, 300); } catch (e) {}
         try { fillFindLen(); } catch (e) {}
         // ---- khung tìm theo dãy: 5 ô nhị phân 40×40 ----
         fillFindLen();
@@ -3347,5 +3094,6 @@
     init();
 })();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a619d1d399082637',t:'MTc5NTg3MzU5NQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a619d1d399082637',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6294d6ede360901',t:'MTc5NjAzNTk0NA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6294d6ede360901',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a619d1d399082637',t:'MTc5NTg3MzU5NQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a619d1d399082637',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a629869a1bebdd49',t:'MTc5NjAzODI4Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a629869a1bebdd49',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
+s
