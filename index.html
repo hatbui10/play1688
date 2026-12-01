@@ -4,8 +4,35 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <title>Bảng số 2000 ô · Tô màu nhị phân 0-1</title>
-    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
-    <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+
+    <!-- Firebase SDK: nạp từ 3 CDN, CDN đầu lỗi/chậm thì tự đổi (gstatic hay bị ISP chặn) -->
+    <script>
+    (function () {
+        window.__fbSdk = { state: 'loading', src: '' };
+        var BASE = [
+            'https://cdn.jsdelivr.net/npm/firebase@9.23.0/',
+            'https://unpkg.com/firebase@9.23.0/',
+            'https://www.gstatic.com/firebasejs/9.23.0/'
+        ];
+        function loadOne(file, idx, done) {
+            if (idx >= BASE.length) { done(false); return; }
+            var sc = document.createElement('script');
+            var settled = false;
+            var t = setTimeout(function () { if (!settled) { settled = true; sc.onload = sc.onerror = null; loadOne(file, idx + 1, done); } }, 7000);
+            sc.src = BASE[idx] + file;
+            sc.async = false;
+            sc.onload = function () { if (settled) return; settled = true; clearTimeout(t); window.__fbSdk.src = BASE[idx]; done(true); };
+            sc.onerror = function () { if (settled) return; settled = true; clearTimeout(t); try { sc.remove(); } catch (e) {} loadOne(file, idx + 1, done); };
+            document.head.appendChild(sc);
+        }
+        loadOne('firebase-app-compat.js', 0, function (ok1) {
+            if (!ok1) { window.__fbSdk.state = 'sdk-fail'; return; }
+            loadOne('firebase-firestore-compat.js', 0, function (ok2) {
+                window.__fbSdk.state = ok2 ? 'ready' : 'sdk-fail';
+            });
+        });
+    })();
+    </script>
     <style>
         :root {
             --bg: #0b1120;
@@ -270,6 +297,23 @@
             font: 900 13px/1 ui-monospace, Menlo, monospace; color: #7dd3fc;
             letter-spacing: .04em; min-width: 46px; justify-content: center;
         }
+        .fb-line {
+            display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+            margin: 2px 0 8px; font-size: 9.5px; font-weight: 800; letter-spacing: .02em;
+        }
+        #fbState { color: #fca5a5; }
+        #fbState[data-ok="1"] { color: #6ee7b7; }
+        .fb-share {
+            margin-left: auto; cursor: pointer; user-select: none;
+            padding: 2px 8px; border-radius: 99px; font-size: 9px;
+            color: #93c5fd; background: #10203a; box-shadow: inset 0 0 0 1px #24334c;
+        }
+        .fb-share:hover { color: #dbeafe; background: #16294a; }
+        .bal-note {
+            margin: -4px 0 8px; font-size: 9.5px; font-weight: 800; color: #fca5a5;
+            line-height: 1.35;
+        }
+        .bet-bal[data-kind="warn"] { color: #fcd34d; }
         .bet-issue-clock[data-low="1"] { color: #fca5a5; box-shadow: inset 0 0 0 1px #7f1d1d; background: #1f0b0b; }
         .bet-issue-clock[data-guess="1"] { color: #94a3b8; }
         .bet-issue-clock[data-guess="1"]::before { content: '≈'; font-size: 10px; opacity: .8; }
@@ -896,6 +940,11 @@
                 <span class="bet-issue-no" id="betIssue">—</span>
                 <span class="bet-issue-clock" id="betClock">--</span>
             </div>
+            <div class="fb-line">
+                <span id="fbState" data-ok="0">☁ Firebase: chưa chạy</span>
+                <span id="fbShare" class="fb-share" title="Copy link chứa token để dùng trên máy khác">chia sẻ token</span>
+            </div>
+            <div class="bal-note" id="betBalNote" hidden></div>
 
             <div class="bet-btns">
                 <button class="bet-btn bet-big" id="betBig" type="button">
@@ -1281,10 +1330,13 @@
         } catch (e) { return null; }
     }
 
+    // token của game là chuỗi mã hoá (không phải JWT) → vẫn phải coi là "CÒN HẠN",
+    // trước đây trả 0 = hết hạn nên có lúc app không gửi Authorization và báo số dư lỗi
     function tokenExpMs(token) {
         const pay = tokenPayloadOf(token);
         const exp = pay ? Number(pay.exp) : NaN;
-        return Number.isFinite(exp) && exp > 0 ? exp * 1000 : 0;
+        if (Number.isFinite(exp) && exp > 0) return exp * 1000;
+        return tokenLooksOpaque(token) ? OPAQUE_TOKEN_MS : 0;
     }
 
     function isTokenExpiredLocally(token, skewMs) {
@@ -1555,7 +1607,7 @@
             try {
                 if (typeof AbortController !== 'undefined') {
                     ctrl = new AbortController();
-                    timer = setTimeout(function () { ctrl.abort(); }, 12000);
+                    timer = setTimeout(function () { ctrl.abort(); }, Number(options.timeout) || 12000);
                 }
                 const res = await fetch(list[i].url, { method: 'POST', headers: headers, body: payload, signal: ctrl ? ctrl.signal : undefined });
                 if (timer) clearTimeout(timer);
@@ -2652,9 +2704,14 @@
                 token: getToken() || '',
                 refreshToken: getRefresh() || '',
                 tokenHeader: getHeader(),
+                hasToken: !!getToken(),
                 tokenUpdatedAt: localTokenStoredAt || Date.now(),
                 lastUpdated: Date.now()
-            }, { merge: true }).catch(function () {});
+            }, { merge: true }).then(function () {
+                fbSet('OK', getToken() ? 'đã chia sẻ token' : 'đã xoá token trên mây');
+            }).catch(function (err) {
+                fbSet('lỗi', 'không ghi được token: ' + String((err && (err.code || err.message)) || err).slice(0, 50));
+            });
         } catch (e) {}
     }
 
@@ -2667,6 +2724,8 @@
         const remoteRefresh = cleanSecret(d.refreshToken || '');
         const remoteHeader = String(d.tokenHeader || '').trim();
         if (!remoteToken) return false;
+        // mây đã đánh dấu KHÔNG có token (máy khác bấm xoá) → không nhận lại token cũ
+        if (d.hasToken === false && localTokenStoredAt && remoteAt && remoteAt <= localTokenStoredAt) return false;
         if (localTokenStoredAt && remoteAt && remoteAt <= localTokenStoredAt) return false;
         if (remoteToken === getToken() && remoteRefresh === getRefresh()) return false;
         storeAuthBundle({ token: remoteToken, refreshToken: remoteRefresh, tokenHeader: remoteHeader }, { tokenAt: remoteAt || Date.now(), store: true });
@@ -2695,16 +2754,50 @@
     //   · Máy nào có token thì tự nạp kết quả rồi ghi bảng lên Firebase.
     //   · Máy không có token vẫn thấy bảng: đọc thẳng document vn168/data.
     // =====================================================================
+    // trạng thái đồng bộ Firebase để người dùng nhìn thấy ngay trên trang
+    let fbState = 'chưa chạy';        // chưa chạy | đang kết nối | OK | lỗi
+    let fbStateMsg = '';
+    let fbTries = 0;
+    function fbPaintState() {
+        const el = document.getElementById('fbState');
+        if (!el) return;
+        const ok = fbState === 'OK';
+        el.setAttribute('data-ok', ok ? '1' : '0');
+        el.textContent = '☁ Firebase: ' + fbState + (fbStateMsg ? ' · ' + fbStateMsg : '');
+    }
+    function fbSet(state, msg) { fbState = state; fbStateMsg = msg || ''; fbPaintState(); }
+
     function fbInit() {
+        const sdk = window.__fbSdk || {};
         try {
-            if (!window.firebase || !firebase.firestore) return;
+            if (!window.firebase || !firebase.firestore) {
+                fbSet('chưa nối', sdk.state === 'sdk-fail' ? 'không tải được SDK (mạng chặn CDN)' : 'đang tải SDK…');
+                return false;
+            }
             const app = (firebase.apps && firebase.apps.length) ? firebase.app() : firebase.initializeApp(firebaseConfig);
             fbDB = firebase.firestore(app);
             fbReady = true;
+            fbSet('đang kết nối', sdk.src ? ('SDK ' + sdk.src.replace('https://', '').split('/')[0]) : '');
+            try {
+                fbDB.collection(FB_COLLECTION).doc('__probe').set({ t: Date.now() })
+                    .then(function () { return fbDB.collection(FB_COLLECTION).doc('__probe').delete(); })
+                    .catch(function () {});
+            } catch (e) {}
+            return true;
         } catch (e) {
             fbDB = null;
             fbReady = false;
+            fbSet('lỗi', String((e && e.message) || e).slice(0, 60));
+            return false;
         }
+    }
+
+    // tự thử lại khi SDK về muộn hoặc mạng chập chờn (tối đa 10 lần, giãn dần)
+    function fbBoot() {
+        fbTries++;
+        const ok = fbInit();
+        if (ok) { fbSubscribe(); if (getToken()) syncTokenToFirebase(); return; }
+        if (fbTries < 10) setTimeout(fbBoot, Math.min(15000, 1500 * fbTries));
     }
 
     function applyRemoteBoard(board, stamp) {
@@ -2740,8 +2833,10 @@
             });
             await fbDB.collection(FB_COLLECTION).doc(FB_DOC).set({
                 lastUpdated: Date.now(),
-                board: { lastIssue: keys[keys.length - 1], clearedAt: 0, cells: cellsOut }
+                board: { lastIssue: keys[keys.length - 1], clearedAt: 0, cells: cellsOut },
+                cells: cellsOut            // dự phòng: bản khác trên mây đọc field 'cells' phẳng
             }, { merge: true });
+            fbSet('OK', 'đã ghi ' + cellsOut.length + ' kỳ');
             return true;
         } catch (e) { return false; }
     }
@@ -2750,8 +2845,9 @@
         if (!fbDB || fbUnsub) return;
         try {
             fbUnsub = fbDB.collection(FB_COLLECTION).doc(FB_DOC).onSnapshot(function (snap) {
-                if (!snap || !snap.exists) return;
+                if (!snap || !snap.exists) { fbSet('OK', 'chưa có dữ liệu trên mây'); return; }
                 const d = snap.data() || {};
+                fbSet('OK', d.lastUpdated ? ('cập nhật ' + new Date(d.lastUpdated).toLocaleTimeString('vi-VN')) : '');
                 const added = applyRemoteBoard(d.board);
                 try { applyRemoteToken(d); } catch (e) {}
                 try { checkSync(); } catch (e) {}
@@ -2760,8 +2856,12 @@
                 } else if (!getToken() && data.size) {
                     setStatus('Bảng đã có ' + data.size + ' kỳ (đồng bộ Firebase · không cần token).', 'ok');
                 }
-            }, function () {});
-        } catch (e) {}
+            }, function (err) {
+                fbSet('lỗi', String((err && (err.code || err.message)) || 'không đọc được').slice(0, 60));
+                if (fbUnsub) { try { fbUnsub(); } catch (e) {} fbUnsub = null; }
+                setTimeout(function () { if (fbDB) fbSubscribe(); }, 15000);
+            });
+        } catch (e) { fbSet('lỗi', String((e && e.message) || e).slice(0, 60)); }
     }
 
     // =====================================================================
@@ -2769,7 +2869,96 @@
     //   · Hỏi máy chủ GetGameIssue (có token) 10 giây/lần để biết kỳ đang mở + giờ đóng kỳ.
     //   · Không có token / lỗi mạng → vẫn chạy theo nhịp kỳ của game (30 giây/kỳ).
     // =====================================================================
-    const ROUND_MS = 30000;              // typeId 30 → kỳ 30 giây
+    let ROUND_MS = 30000;                // nhịp 1 kỳ (ms) — TỰ ĐO từ số kỳ, không cố định
+    const ROUND_PERIODS = [30000, 60000, 120000, 180000, 300000];
+
+    // =====================================================================
+    //  ĐỒNG BỘ GIỜ MÁY CHỦ  ⚠ nguồn gốc lỗi "PC đếm 60 giây / báo sắp đóng sai"
+    //   · Điện thoại thường tự chỉnh giờ; máy tính/TV hay lệch vài chục giây
+    //     → đếm ngược sai, bấm cược bị báo "sắp hết giờ".
+    //   · Mọi phép đếm ngược dưới đây dùng GIỜ MÁY CHỦ (nowSrv), không dùng giờ máy.
+    // =====================================================================
+    let srvOffset = 0;             // giờ máy chủ = Date.now() + srvOffset
+    const OPAQUE_TOKEN_MS = 24 * 3600 * 1000;   // token không phải JWT: coi như còn hạn (máy chủ mới là trọng tài)
+    let srvOffsetOk = false;
+    function nowSrv() { return Date.now() + srvOffset; }
+
+    function toMs(v) {
+        if (v === null || v === undefined || v === '') return NaN;
+        if (typeof v === 'number' || /^\d+(\.\d+)?$/.test(String(v).trim())) {
+            const n = Number(v);
+            if (!isFinite(n) || n <= 0) return NaN;
+            if (n < 1e11) return n * 1000;         // giây → ms
+            if (n < 1e14) return n;                // đã là ms
+            return NaN;
+        }
+        const s = String(v).trim();
+        let t = Date.parse(/[TZ]|[+-]\d{2}:?\d{2}$/.test(s) ? s : s.replace(' ', 'T'));
+        if (!isFinite(t)) t = Date.parse(s.replace(/-/g, '/').replace('T', ' '));
+        return isFinite(t) ? t : NaN;
+    }
+
+    // giờ máy chủ lấy từ phản hồi bất kỳ (GetGameIssue / GetBalance / danh sách kết quả)
+    function srvMsOf(res) {
+        if (!res) return NaN;
+        const d = (res.data && typeof res.data === 'object') ? res.data : res;
+        const c = [d.serviceTime, d.currentTime, d.serverTime, d.nowTime, d.serviceNowTime,
+                   res.serviceNowTime, res.currentTime, res.serverTime, res.nowTime, res.time];
+        for (let i = 0; i < c.length; i++) { const t = toMs(c[i]); if (isFinite(t)) return t; }
+        return NaN;
+    }
+
+    function setSrvOffset(srvMs, t1) {
+        const off = srvMs - (t1 || Date.now());
+        if (!isFinite(off) || Math.abs(off) > 12 * 3600 * 1000) return false;
+        if (!srvOffsetOk || Math.abs(off - srvOffset) > 1000) {
+            srvOffset = off; srvOffsetOk = true;
+            try { diag('giờ máy chủ lệch ' + (off / 1000).toFixed(1) + 's so với máy này'); } catch (e) {}
+        }
+        return true;
+    }
+
+    // tự đo nhịp kỳ từ số kỳ (yyyymmdd + HHMMSS) — 30 giây hay 60 giây đều đúng
+    let lastCalIssue = '', lastCalMs = 0;
+    function calibrateRound(issue) {
+        const t = issueMs(issue);
+        if (!t) return;
+        if (lastCalIssue && lastCalIssue !== String(issue) && lastCalMs) {
+            const d = Math.abs(t - lastCalMs);
+            if (d >= 5000 && d <= 600000 && ROUND_PERIODS.some(function (p) { return Math.abs(p - d) < 1500; })) {
+                if (d !== ROUND_MS) {
+                    ROUND_MS = d;
+                    try { diag('nhịp kỳ = ' + (d / 1000) + ' giây (đo từ số kỳ)'); } catch (e) {}
+                }
+            }
+        }
+        lastCalIssue = String(issue); lastCalMs = t;
+    }
+
+    // đọc kỳ đang mở NHANH: thử thẳng trước (4 giây), chỉ khi lỗi mới qua proxy
+    // ⚠ GetGameIssue bị chặn/mất token KHÔNG có nghĩa là số dư cũng mất.
+    //   Lấy giờ máy chủ từ chính GetBalance / GetNoaverageEmerdList (thường vẫn chạy).
+    async function srvClockPrime() {
+        const sources = [
+            { url: CFG.apiBalance, body: function () { return signedBody({ typeId: CFG.payload.typeId }); } },
+            { url: CFG.apiResult, body: function () { return signedBody({ typeId: CFG.payload.typeId, pageSize: 5, pageNo: 1 }); } }
+        ];
+        for (let i = 0; i < sources.length; i++) {
+            try {
+                const t1 = Date.now();
+                const json = await apiPost(sources[i].url, sources[i].body(), undefined, { timeout: 5000 });
+                const srv = srvMsOf(json);
+                if (isFinite(srv)) { setSrvOffset(srv, t1); return true; }
+            } catch (e) {}
+        }
+        return false;
+    }
+
+    async function apiIssueFast(hardTimeout) {
+        const mk = function () { return signedBody({ typeId: CFG.payload.typeId, language: CFG.payload.language }); };
+        try { return await apiPost(CFG.apiIssue, mk(), undefined, { single: true, timeout: 4000 }); } catch (e) {}
+        return await apiPost(CFG.apiIssue, mk(), undefined, { timeout: Number(hardTimeout) || 5000 });
+    }
     let clockDeadline = 0;               // mốc đóng kỳ (giờ máy này)
     let clockIssue = '';                 // kỳ đang mở
     let clockValid = false;
@@ -2829,70 +3018,82 @@
     function clockFallback(force) {
         if (clockLocked && !force) return;
         if (clockDeadline && !force && Date.now() <= clockDeadline) return;
-        const now = Date.now();
+        const now = nowSrv();                       // dùng giờ máy chủ, không giờ máy
         const into = ((now % ROUND_MS) + ROUND_MS) % ROUND_MS;
-        clockDeadline = now + (ROUND_MS - into);
+        clockDeadline = Date.now() + (ROUND_MS - into);
         clockValid = false;
         if (!clockIssue) clockIssue = latestGameIssue || lastIssue || '';
     }
 
     async function clockPoll() {
         if (clockPollBusy) return;
-        // không token / token chết → vẫn hỏi (kiểu đọc công khai); lỗi thì chạy nhịp 30 giây
         clockPollBusy = true;
         try {
-            const t0 = Date.now();
-            const res = await apiPost(CFG.apiIssue, signedBody({ typeId: CFG.payload.typeId }));
+            const t1pre = Date.now();
+            const res = await apiIssueFast(8000);
             const t1 = Date.now();
-            const data = (res && (res.data || (res.data === 0 ? res.data : null))) || {};
-            const d = (data && data.issueNumber !== undefined) ? data : (res && res.data) || {};
+            const d = (res && res.data && typeof res.data === 'object') ? res.data : (res || {});
             const iss = String(d.issueNumber || d.issue || d.gameNo || '').trim();
-            const tms = function (v) {
-                if (v === null || v === undefined || v === '') return NaN;
-                if (typeof v === 'number' || /^\d+(\.\d+)?$/.test(String(v).trim())) {
-                    const n = Number(v);
-                    if (!isFinite(n) || n <= 0) return NaN;
-                    // số nhỏ (giây kể từ 1970) → đổi sang mili giây; số lớn đã là mili giây
-                    return n < 1e11 ? n * 1000 : n;
-                }
-                const t = Date.parse(String(v).replace('T', ' ').replace(/-/g, '/'));
-                return isFinite(t) ? t : NaN;
-            };
-            const endMs = tms(d.endTime || d.stopTime || d.closeTime || d.endDateTime);
-            const startMs = tms(d.startTime || d.beginTime || d.openTime);
-            const srvMs = tms(d.serviceTime || d.currentTime || d.serverTime || d.nowTime) || tms(res && res.serviceNowTime);
-            let remain = NaN;
-            if (isFinite(endMs) && isFinite(srvMs)) remain = endMs - srvMs;
-            else if (isFinite(startMs) && isFinite(srvMs)) remain = ROUND_MS - (srvMs - startMs);
-            else if (isFinite(endMs)) remain = endMs - t1;
-            else if (isFinite(startMs)) remain = ROUND_MS - (t1 - startMs);
-            if (isFinite(remain) && remain > -2000 && remain <= ROUND_MS + 2000) {
+
+            // (1) đồng bộ giờ máy chủ — mọi phép đếm ngược dựa vào đây
+            const srv = srvMsOf(res);
+            if (isFinite(srv)) setSrvOffset(srv, t1);
+            if (iss) calibrateRound(iss);
+
+            // (2) giờ đóng kỳ (giờ máy chủ) → đổi sang giờ máy này
+            const endMs = toMs(d.endTime || d.stopTime || d.closeTime || d.endDateTime || d.expireTime);
+            const startMs = toMs(d.startTime || d.beginTime || d.openTime);
+            let deadline = NaN;
+            if (isFinite(endMs)) deadline = endMs - srvOffset;
+            else if (isFinite(startMs)) deadline = startMs + ROUND_MS - srvOffset;
+            else if (iss) { const st = issueMs(iss); if (st) deadline = st + ROUND_MS - srvOffset; }
+
+            if (isFinite(deadline) && deadline > Date.now() - 3000 && deadline < Date.now() + 30 * 60000) {
                 clockIssue = iss || clockIssue;
-                clockDeadline = t1 + Math.max(0, Math.min(ROUND_MS, remain));
+                clockDeadline = deadline;
                 clockValid = true;
                 clockLocked = true;
-                clockSrcText('giờ máy chủ · kỳ mở ' + (iss ? pad3(iss) : '---'));
+                clockSrcText('giờ máy chủ · kỳ mở ' + (iss ? pad3(iss) : '---')
+                    + (Math.abs(srvOffset) >= 1000
+                        ? ' · máy này ' + (srvOffset > 0 ? 'CHẬM ' : 'NHANH ') + Math.abs(srvOffset / 1000).toFixed(0) + 's'
+                        : ''));
                 checkSync();
                 return;
             }
-            // Máy chủ trả số kỳ nhưng KHÔNG có giờ đóng:
-            //   · kỳ giống kỳ đang hiển thị → giữ nguyên bộ đếm, không đặt lại
-            //   · kỳ khác → sang kỳ mới, đặt lại 30 giây đúng 1 lần
+            // Máy chủ không trả giờ đóng: ĐO ĐƯỢC giờ máy chủ thì suy ra mốc kỳ đúng
+            // (tuyệt đối không dùng now % 60000 kiểu cũ → sinh ra "60 giây").
+            if (iss && isFinite(srv)) {
+                const st = issueMs(iss);
+                if (st) {
+                    let dl = st + ROUND_MS - srvOffset;
+                    while (dl <= Date.now() - 1000) dl += ROUND_MS;   // kỳ đã qua → cộng tới kỳ đang mở
+                    clockIssue = iss;
+                    clockDeadline = dl;
+                    clockValid = true;
+                    clockLocked = true;
+                    clockSrcText('đo nhịp ' + (ROUND_MS / 1000) + 's/kỳ theo giờ máy chủ');
+                    checkSync();
+                    return;
+                }
+            }
             if (iss) {
                 if (String(iss) !== String(clockIssue)) {
                     clockIssue = iss;
-                    clockDeadline = t1 + ROUND_MS;
+                    clockDeadline = Date.now() + ROUND_MS;
                     clockLocked = false;
                 } else if (!clockDeadline || Date.now() > clockDeadline + 1200) {
-                    clockDeadline = t1 + ROUND_MS;
+                    clockDeadline = Date.now() + ROUND_MS;
                 }
             } else {
                 clockFallback();
             }
-            clockSrcText('máy chủ không trả giờ đóng · chạy theo nhịp 30 giây/kỳ');
+            clockSrcText('máy chủ không trả giờ đóng · chạy theo nhịp ' + (ROUND_MS / 1000) + ' giây/kỳ');
         } catch (e) {
+            // hỏi GetGameIssue lỗi → thử lấy giờ máy chủ từ GetBalance để đồng hồ vẫn đúng
+            try { await srvClockPrime(); } catch (e2) {}
             clockFallback();
-            clockSrcText('không hỏi được máy chủ · chạy theo nhịp 30 giây/kỳ');
+            clockSrcText('không hỏi được kỳ · chạy theo nhịp ' + (ROUND_MS / 1000) + ' giây/kỳ'
+                + (srvOffsetOk ? ' · đã bù lệch giờ máy' : ''));
         } finally {
             clockPollBusy = false;
         }
@@ -2935,6 +3136,9 @@
         const el = document.getElementById('clockSrc');
         if (el && el.textContent !== t) el.textContent = t;
     }
+
+    // đo bù: mỗi khi bảng nạp được kỳ mới → cập nhật nhịp kỳ thật (30s/60s)
+    function clockCalFromIssue(iss) { try { calibrateRound(iss); } catch (e) {} }
 
     // đồng hồ kỳ đang chạy (cùng giờ máy chủ)
     function rbClockTick() {
@@ -3016,16 +3220,19 @@
     let autoTimer = null;
     let autoBusy = false;
 
+    function tokenLooksOpaque(tk) {
+        const s = String(tk || '');
+        if (s.split('.').length >= 2) return false;          // có dạng JWT → đã xử lý ở tokenExpMs
+        return s.length >= 40 && !/[\s"'`,;]/.test(s);
+    }
+
     function tokenLeftMs() {
         const tk = getToken();
         if (!tk) return 0;
-        try {
-            const m = tk.split('.')[1];
-            if (!m) return 0;
-            const pay = JSON.parse(atob(m.replace(/-/g, '+').replace(/_/g, '/')));
-            const exp = Number(pay.exp) * 1000;
-            return exp ? (exp - Date.now()) : 0;
-        } catch (e) { return 0; }
+        // dùng chung một nguồn với tokenExpMs (đã hỗ trợ cả token không phải JWT)
+        const exp = tokenExpMs(tk);
+        if (!exp) return 0;
+        return exp - Date.now();
     }
 
     function tokenExpired() {
@@ -3035,6 +3242,7 @@
 
     // token chết → nói rõ nguyên nhân, và KHÔNG báo "trễ N kỳ" gây hiểu nhầm
     function showTokenDead() {
+        try { betBalNote('Token bị từ chối/hết hạn → không đọc được số dư. Bấm 🔑 Token dán token mới.'); } catch (e) {}
         const elSync = document.getElementById('clockSync');
         if (!getToken()) {
             setStatus('Chưa có token — vẫn thử đọc kết quả công khai; nếu máy chủ đòi token thì bấm «Token».', 'warn');
@@ -3077,6 +3285,7 @@
             saveData();
             paint();
             if (lastIssue !== before) {
+                try { calibrateRound(lastIssue); } catch (e) {}
                 fbPublishBoard();
                 setStatus('Tự cập nhật · kỳ mới nhất ' + pad3(lastIssue) + ' · tổng ' + data.size + ' kỳ.', 'ok');
             }
@@ -3112,6 +3321,7 @@
             saveData();
             paint();
             if (lastIssue !== before) {
+                try { calibrateRound(lastIssue); } catch (e) {}
                 fbPublishBoard();
                 setStatus('Vừa có kết quả kỳ ' + pad3(lastIssue) + ' · bảng đã cập nhật.', 'ok');
                 deepNext = false;
@@ -3586,46 +3796,141 @@
         betSetBal(betFmt(balState.value) + 'đ', 'ok');
     }
     // ---- SỐ DƯ THẬT (GetBalance) ----
+    //  ⚠ Các lỗi từng làm "không đọc được số dư" dù token vẫn tốt:
+    //    · token đã hết hạn > 60s → apiPost không gửi Authorization, rơi sang chế độ
+    //      không token → máy chủ trả "token sai" (401/403) → ô số dư hiện «?»
+    //    · chỉ thử ĐÚNG 1 đường: thẳng/qua proxy, không có phương án hai
+    //    · timeout 12 giây → trên PC chậm là coi như thất bại
+    //  Nay: token hết hạn thì xin token mới trước; thử lần lượt nhiều đường
+    //       (thẳng 2 kiểu body → proxy), kèm giờ máy chủ lấy luôn từ phản hồi này.
     async function balFetch(force) {
         if (!getToken()) { betSetBal('—', 'off'); return NaN; }
         if (!force && balState.promise) return balState.promise;
         const run = (async function () {
+            let lastErr = null;
             try {
-                const body = signedBody({ typeId: CFG.payload.typeId });
-                const json = await apiPost(CFG.apiBalance, body);
-                const amount = balFromJson(json);
-                if (!isFinite(amount)) throw new Error('không đọc được số dư');
-                balState.value = amount; balState.at = Date.now(); balState.err = '';
-                betSetBal(betFmt(amount) + 'đ', 'ok');
-                return amount;
+                // token hết hạn (dù chỉ vài giây) mà có refresh token → làm mới ngay
+                if (getRefresh() && tokenLeftMs() <= 5000 && !refreshTokenPromise) {
+                    try { await refreshAccessToken(); } catch (e) {}
+                }
+                const attempts = [
+                    { body: function () { return signedBody({ typeId: CFG.payload.typeId }); }, opts: { single: true, timeout: 6000 } },
+                    { body: function () { return signedBody({ typeId: CFG.payload.typeId, language: CFG.payload.language }); }, opts: { timeout: 8000 } },
+                    { body: function () { return signedBody({ typeId: CFG.payload.typeId }); }, opts: { timeout: 12000 } }
+                ];
+                for (let i = 0; i < attempts.length; i++) {
+                    try {
+                        const t1 = Date.now();
+                        const json = await apiPost(CFG.apiBalance, attempts[i].body(), undefined, attempts[i].opts);
+                        const srv = srvMsOf(json);
+                        if (isFinite(srv)) setSrvOffset(srv, t1);       // bù lệch giờ miễn phí
+                        // máy chủ báo lỗi trong JSON (kiểu game: HTTP 200 + code != 0)
+                        const code = json && (json.code !== undefined ? json.code : json.Code);
+                        if (code !== undefined && code !== null && Number.isFinite(Number(code))
+                            && Number(code) !== 0 && Number(code) !== 1) {
+                            const m = String((json && (json.msg || json.message)) || ('mã ' + code)).slice(0, 90);
+                            throw apiError('auth', 'Máy chủ từ chối: ' + m);
+                        }
+                        const amount = balFromJson(json);
+                        if (!isFinite(amount)) { lastErr = new Error('máy chủ trả số dư rỗng'); continue; }
+                        balState.value = amount; balState.at = Date.now(); balState.err = '';
+                        betSetBal(betFmt(amount) + 'đ', 'ok');
+                        return amount;
+                    } catch (e) {
+                        lastErr = e;
+                        if (e && e.kind === 'auth') break;             // token sai hẳn → thử đường khác cũng vô ích
+                    }
+                }
+                throw lastErr || new Error('không đọc được số dư');
             } catch (e) {
-                balState.err = (e && e.message) || 'lỗi';
-                betSetBal('?', 'err');
+                const msg = (e && (e.message || e.kind)) || 'lỗi';
+                balState.err = msg;
+                // giữ số dư cũ (nếu có) và nói rõ đang cũ, thay vì xoá trắng thành «?»
+                const isAuth = (e && e.kind === 'auth');
+                if (isAuth) {
+                    // token sai/hết hạn → thử tự gia hạn 1 lần rồi mới báo
+                    try { if (getRefresh() && !refreshTokenPromise) await refreshAccessToken(); } catch (e3) {}
+                    if (isFinite(balState.value)) betSetBal(betFmt(balState.value) + 'đ', 'warn');
+                    else betSetBal('?', 'err');
+                    betBalNote('Không đọc được số dư — ' + msg
+                        + '. Bấm 🔑 Token dán token mới (hoặc chờ app tự gia hạn) rồi thử lại.');
+                } else if (isFinite(balState.value)) {
+                    betSetBal(betFmt(balState.value) + 'đ', 'warn');
+                    betBalNote('Số dư đang là bản cũ (' + msg + ') — sẽ tự đọc lại.');
+                } else {
+                    betSetBal('?', 'err');
+                    betBalNote('Không đọc được số dư: ' + msg + ' — sẽ tự thử lại sau ít giây (kiểm tra mạng nếu kéo dài).');
+                }
                 return NaN;
             } finally { balState.promise = null; }
         })();
         balState.promise = run;
+        run.then(function (v) {
+            if (isFinite(v)) { balState.retry = 0; return; }
+            balState.retry = (balState.retry || 0) + 1;
+            if (balState.retry <= 5 && getToken()) {
+                try { setTimeout(function () { balFetch(true); }, 8000 * balState.retry); } catch (e) {}
+            }
+        });
         return run;
     }
 
+    // ghi chú lý do số dư lỗi ngay dưới khung cược (trước đây lỗi bị ẩn hoàn toàn)
+    function betBalNote(msg) {
+        const el = $('betBalNote');
+        if (el) { el.textContent = msg || ''; el.hidden = !msg; }
+    }
+
     // ---- ĐỌC KỲ ĐANG MỞ ----
+    //  ⚠ Bản cũ: đi qua proxy + timeout 12 giây, và khi API không trả endTime thì
+    //  đoán bừa "1 phút/kỳ" (betClockPeriod || 60000) → đồng hồ trên PC chạy 60 giây
+    //  trong khi kỳ thật 30 giây, rồi bấm LỚN/NHỎ bị báo "sắp hết giờ — chờ kỳ sau".
     async function betIssueNow() {
         try {
-            const body = signedBody({ typeId: CFG.payload.typeId, language: CFG.payload.language });
-            const json = await apiPost(CFG.apiIssue, body);
-            const d = json && (json.data || json);
-            const no = d && (d.issueNumber || d.issueNo || d.issue);
+            const json = await apiIssueFast(6000);
+            const t1 = Date.now();
+            const d = (json && json.data && typeof json.data === 'object') ? json.data : (json || {});
+            const no = d.issueNumber || d.issueNo || d.issue || d.gameNo;
             if (!no) return null;
-            // đọc mọi tên trường thời gian có thể có, kể cả chuỗi ngày giờ
-            let raw = d.endTime || d.endtime || d.stopTime || d.closeTime
-                || d.endDateTime || d.endDate || d.expireTime || d.deadline || 0;
-            if (typeof raw === 'string' && /[^0-9]/.test(raw)) {
-                const t = Date.parse(raw.replace(' ', 'T'));
-                raw = isNaN(t) ? 0 : t;
+
+            const srv = srvMsOf(json);
+            if (isFinite(srv)) setSrvOffset(srv, t1);
+            calibrateRound(String(no));
+
+            // giờ đóng kỳ (API trả bằng giờ máy chủ) → đổi sang giờ máy này
+            let end = toMs(d.endTime || d.endtime || d.stopTime || d.closeTime
+                || d.endDateTime || d.endDate || d.expireTime || d.deadline);
+            let trusted = false;
+            if (isFinite(end)) {
+                end = end - srvOffset;
+                trusted = true;
+            } else {
+                // API không trả giờ đóng → suy ra từ SỐ KỲ (số kỳ chứa giờ mở kỳ)
+                const st = issueMs(String(no));
+                if (st) { end = st + ROUND_MS - srvOffset; trusted = true; }
             }
-            if (raw && raw < 1e12) raw = raw * 1000;   // giây → ms
-            return { issue: String(no), endTime: Number(raw) || 0 };
-        } catch (e) { betClockErr = (e && e.message) ? String(e.message).slice(0, 60) : 'lỗi mạng'; return null; }
+            if (!isFinite(end) || end <= Date.now() - 1000) {
+                // cuối cùng mới ước lượng theo nhịp đã đo — và KHÔNG dùng để chặn cược
+                const per = ROUND_MS || 30000;
+                end = Date.now() + (per - (((nowSrv() % per) + per) % per));
+                trusted = false;
+            }
+            return { issue: String(no), endTime: end, trusted: trusted };
+        } catch (e) {
+            betClockErr = (e && e.message) ? String(e.message).slice(0, 60) : 'lỗi mạng';
+            return null;
+        }
+    }
+
+    // chờ sang kỳ kế tiếp (dùng khi bấm cược quá sát giờ đóng)
+    async function betWaitNextIssue(curIssue) {
+        const t0 = Date.now();
+        while (Date.now() - t0 < 8000) {
+            await sleep(600);
+            const n = await betIssueNow();
+            if (n && String(n.issue) !== String(curIssue) && (!n.trusted || (n.endTime - Date.now()) > 2500)) return n;
+        }
+        return null;
     }
 
     let betTick = null;
@@ -3636,6 +3941,9 @@
     function betStartClock(info) {
         if (!info) return;
         info = betClockFill(info);
+        // ⚠ Bản cũ hẹn betCheckResult() mỗi lần đọc kỳ, KHÔNG cần biết có lệnh chờ hay
+        //    không → vừa bấm LỚN/NHỎ là hiện popup "chưa có số → đối chiếu kết quả".
+        //    Nay chỉ hẹn khi thực sự có lệnh đang chờ ở đúng kỳ này.
         if (betTick) { clearInterval(betTick); betTick = null; }
         try { betWatchIssue(info); } catch (e) {}
         betTick = setInterval(betClockPaint, 500);
@@ -3654,8 +3962,8 @@
             }
             return info;
         }
-        // dự phòng: chia đều 1 phút (hoặc nhịp đã đo) tính từ bây giờ
-        const per = betClockPeriod || 60000;
+        // dự phòng: chia đều theo NHỊP ĐÃ ĐO của game (30 giây), không mặc định 1 phút
+        const per = ROUND_MS || betClockPeriod || 30000;
         const left = per - (now % per);
         return { issue: String(info.issue || ''), endTime: now + left, guess: 1 };
     }
@@ -3672,21 +3980,34 @@
         betNote('Đang đọc kỳ…', '');
 
         try {
-            const info = await betIssueNow();
-            if (!info || !info.issue) { betNote('Không đọc được kỳ đang mở — thử lại.', 'err'); return; }
+            let info = await betIssueNow();
+            if (!info || !info.issue) { betNote('Không đọc được kỳ đang mở — thử lại (kiểm tra 🔑 Token / mạng).', 'err'); return; }
             if ($('betIssue')) $('betIssue').textContent = info.issue;
             betStartClock(info);
-            if (info.endTime && info.endTime - Date.now() < 4000) {
-                betNote('Kỳ ' + info.issue + ' sắp đóng — chờ kỳ sau.', 'warn');
-                return;
+
+            // ⚠ Bản cũ chặn khi "endTime - now < 4000" — kể cả khi endTime chỉ là số ĐOÁN
+            //   1 phút/kỳ, nên còn ~20 giây vẫn báo "sắp hết giờ". Nay chỉ chặn khi số
+            //   giờ đóng là số THẬT từ máy chủ và đúng là sát giờ (< 1,5 giây).
+            let leftMs = info.endTime ? (info.endTime - Date.now()) : Infinity;
+            if (info.trusted && isFinite(leftMs) && leftMs < 1500) {
+                betNote('Kỳ ' + info.issue + ' còn ' + Math.max(0, leftMs / 1000).toFixed(1)
+                    + 's — đang chờ sang kỳ sau để đặt…', 'warn');
+                const nxt = await betWaitNextIssue(info.issue);
+                if (!nxt) { betNote('Kỳ ' + info.issue + ' đã đóng, chưa đọc được kỳ mới — thử lại sau 2 giây.', 'err'); return; }
+                info = nxt;
+                if ($('betIssue')) $('betIssue').textContent = info.issue;
+                betStartClock(info);
+                leftMs = info.endTime - Date.now();
             }
 
-            // kiểm tra số dư (không bắt buộc, chỉ cảnh báo)
-            const bal = await balFetch(true);
+            // số dư: dùng bản đã đọc (không bắt lệnh cược phải chờ thêm 1 vòng API)
+            const bal = isFinite(balState.value) ? balState.value : NaN;
             if (isFinite(bal) && betMoney(n) > bal) {
                 betNote('Không đủ số dư: cần ' + betFmt(betMoney(n)) + 'đ, đang có ' + betFmt(bal) + 'đ.', 'err');
+                try { balFetch(true); } catch (e) {}
                 return;
             }
+            try { if (!isFinite(bal)) balFetch(true); } catch (e) {}
 
             betNote('Đang gửi lệnh ' + (c === 'B' ? 'LỚN' : 'NHỎ') + ' · ' + betFmt(betMoney(n)) + 'đ · kỳ ' + info.issue + '…', '');
             const body = signedBody({
@@ -3879,8 +4200,15 @@
         const left = Math.max(0, betClockInfo.endTime - Date.now());
         const s = Math.ceil(left / 1000);
         const txt = s > 0 ? (Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')) : 'đóng';
-        if (el) { el.textContent = txt; el.setAttribute('data-low', s <= 10 ? '1' : '0'); }
+        if (el) {
+            el.textContent = txt;
+            el.setAttribute('data-low', s <= 10 ? '1' : '0');
+            if (betClockInfo.guess) el.setAttribute('data-guess', '1'); else el.removeAttribute('data-guess');
+        }
         // vừa hết giờ kỳ → đọc ngay kỳ mới (khỏi đợi nhịp poll)
+        if (left <= 0 && betEndFired === betClockInfo.endTime && !betPending) {
+            return;   // hết giờ nhưng không có lệnh nào đang chờ → chỉ việc chuyển kỳ
+        }
         if (left <= 0 && betEndFired !== betClockInfo.endTime) {
             betEndFired = betClockInfo.endTime;
             // VỪA ĐÓNG KỲ: tô ngay 3 ô trống của hàng mới (không chờ có kết quả ô đầu)
@@ -4163,8 +4491,32 @@
         betLvPaintPanel();
     }
 
+    // copy link chứa token để mở trên máy/điện thoại khác (không phụ thuộc Firebase)
+    function fbShareLink() {
+        if (!getToken()) { betNote('Chưa có token để chia sẻ — bấm 🔑 Token dán token trước.', 'warn'); return; }
+        const link = location.origin + location.pathname
+            + '#token=' + encodeURIComponent(getToken())
+            + '&refreshToken=' + encodeURIComponent(getRefresh() || '')
+            + '&tokenHeader=' + encodeURIComponent(getHeader() || 'Bearer ');
+        try {
+            if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link);
+            else {
+                const ta = document.createElement('textarea');
+                ta.value = link; document.body.appendChild(ta); ta.select();
+                document.execCommand('copy'); ta.remove();
+            }
+            betNote('Đã copy link có token — dán sang máy khác mở là dùng được ngay (không cần Firebase).', 'ok');
+        } catch (e) {
+            betNote('Không copy tự động được: ' + link.slice(0, 70) + '…', 'warn');
+        }
+        try { syncTokenToFirebase(); } catch (e) {}
+    }
+
     function betInit() {
         betLoad();
+        try { fbPaintState(); } catch (e) {}
+        const sh = $('fbShare');
+        if (sh) sh.addEventListener('click', fbShareLink);
         betRenderLevels();
         betRenderVals();
         try { betLvBind(); } catch (e) {}
@@ -4195,12 +4547,31 @@
 
         // số dư: đọc khi mở trang + mỗi 45 giây + khi quay lại tab
         try { setTimeout(function () { balFetch(true); }, 700); } catch (e) {}
+        // chưa có token lúc mở trang → cứ 5 giây xem đã có chưa (token nhận từ Firebase/link)
+        try {
+            let balWait = 0;
+            const balWaitTimer = setInterval(function () {
+                balWait++;
+                if (getToken()) { clearInterval(balWaitTimer); balFetch(true); }
+                else if (balWait > 60) clearInterval(balWaitTimer);
+            }, 5000);
+        } catch (e) {}
         try { setInterval(function () { if (!document.hidden) balFetch(true); }, 45000); } catch (e) {}
         try { document.addEventListener('visibilitychange', function () { if (!document.hidden) balFetch(true); }); } catch (e) {}
 
         // kỳ đang mở: đọc + đếm ngược mỗi 20 giây
         const pollIssue = function () {
             betClockErr = '';
+            // Máy này đã đo được giờ máy chủ ở clockPoll → suy kỳ đang mở từ mốc đó,
+            // KHÔNG gọi thêm API (tránh dồn lệnh + tránh ghi đè bằng số giờ cũ).
+            const b3x = $('betClock');
+            if (srvOffsetOk && clockDeadline && clockIssue) {
+                const info0 = betClockFill({ issue: clockIssue, endTime: clockDeadline, trusted: clockValid });
+                if (b3x) b3x.removeAttribute('data-guess');
+                if ($('betIssue') && clockIssue) $('betIssue').textContent = clockIssue;
+                betStartClock(info0);
+                return;
+            }
             betIssueNow().then(function (info) {
                 const b3 = $('betClock');
                 if (!info) {
@@ -4217,6 +4588,11 @@
                 }
                 if (b3) b3.removeAttribute('data-guess');
                 if ($('betIssue')) $('betIssue').textContent = info.issue;
+                // giữ mốc đóng kỳ cũ nếu bản suy ra ngắn hơn bất thường (< 3 giây) → tránh "sắp hết giờ" ảo
+                if (betClockInfo && betClockInfo.issue === info.issue && betClockInfo.endTime
+                    && info.endTime - Date.now() < 3000 && betClockInfo.endTime > info.endTime) {
+                    info.endTime = betClockInfo.endTime;
+                }
                 betStartClock(info);
             });
         };
@@ -4277,8 +4653,7 @@
         startTokenRefreshLoop();
 
         // Firebase trước (không cần token) → có bảng là hiện ngay
-        fbInit();
-        fbSubscribe();
+        fbBoot();
         if (getToken()) setTimeout(syncTokenToFirebase, 1200);   // đẩy token của máy này lên Firebase (nếu chưa có)
 
         clockStart();
@@ -4292,7 +4667,8 @@
         } else if (fbReady) {
             setStatus('Đang chờ bảng từ Firebase (không cần token)…', '');
         } else {
-            setStatus('Không kết nối được Firebase — bấm «Token» để tự nạp kết quả.', 'warn');
+            setStatus('Không kết nối được Firebase (' + (fbStateMsg || (window.__fbSdk && window.__fbSdk.state) || 'chưa rõ')
+                + ') — bảng chỉ lấy được từ API game; bấm 🔑 Token hoặc «chia sẻ token» để đồng bộ máy khác.', 'warn');
         }
 
         // token vừa nhận từ link: báo rõ sau khi các thông báo nạp bảng đã hiện
@@ -4318,6 +4694,5 @@
     </div>
 </div>
 
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-</body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a632aa826aec03d7',t:'MTc5NjEzNDEyOQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a632aa826aec03d7',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
