@@ -310,6 +310,17 @@
         @keyframes betActiveSoft { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.12); } }
         @media (prefers-reduced-motion: reduce) { .bet-btn[data-bet-active="1"] { animation: none; } }
 
+        .auto-bet-box { margin-top: 9px; display: flex; gap: 8px; align-items: center; }
+        .auto-bet-btn { flex: 0 0 auto; padding: 9px 12px; border-radius: 9px; cursor: pointer;
+            font: 900 12px system-ui, sans-serif; color: #052e16; background: #86efac; border: 1px solid #22c55e; }
+        .auto-bet-btn[data-on="1"] { color: #fff; background: #b91c1c; border-color: #f87171; }
+        .auto-bet-status { font: 700 11px/1.35 system-ui, sans-serif; color: #cbd5e1; }
+        .auto-source-settings { margin-top: 9px; display: flex; flex-wrap: wrap; gap: 7px; align-items: center;
+            font: 700 11px/1.4 system-ui, sans-serif; color: #cbd5e1; }
+        .auto-source-settings input { width: 54px; padding: 5px 6px; border-radius: 7px; border: 1px solid #596b8a;
+            background: #111c30; color: #fff; font: 800 13px system-ui, sans-serif; }
+        .auto-source-settings small { color: #93a5bf; font-size: 10px; }
+        .auto-source-info { margin-top: 4px; color: #fde68a; font: 700 11px/1.4 system-ui, sans-serif; }
         .bet-levels { margin-top: 9px; }
         .bet-lv-head { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
         .bet-lv-head > span { white-space: nowrap; }
@@ -945,6 +956,16 @@
                 </button>
             </div>
 
+            <div class="auto-source-settings">
+                <label for="autoSourceStart">Tìm hàng vàng từ hàng số</label>
+                <input id="autoSourceStart" type="number" min="2" step="1" value="2" inputmode="numeric" aria-describedby="autoSourceHelp">
+                <small id="autoSourceHelp">Hàng 1 là hàng ngay dưới hàng đang điền. Máy chờ hàng 1 vàng lần đầu sau khi bật.</small>
+            </div>
+            <div class="auto-source-info" id="autoSourceInfo" role="status">Chưa chọn hàng nguồn.</div>
+            <div class="auto-bet-box">
+                <button id="autoBetToggle" class="auto-bet-btn" type="button" data-on="0">▶ TỰ ĐỘNG CƯỢC</button>
+                <span id="autoBetStatus" class="auto-bet-status" role="status" aria-live="polite">Đang tắt</span>
+            </div>
             <div class="bet-levels">
                 <div class="bet-lv-head">
                     <span id="betLvTitle">MỨC CƯỢC</span>
@@ -2006,6 +2027,7 @@
         // ---- TÔ MÀU: mỗi hàng khớp dãy 3 số nhị phân đang nhập (sau khi ô đã có số mới) ----
         try { patRepaint(); } catch (e) {}
         try { auto5Maybe(); } catch (e) {}
+        try { autoBetObserveRow1(); } catch (e) {}
         shiftNote = full ? 'vẽ lại toàn bộ' : ('điền vào ô trống · ' + keys.length + ' ô đã có số');
         if (!full) { try { diag('bảng: ' + shiftNote + ' (không vẽ lại)'); } catch (e) {} }
 
@@ -2921,7 +2943,10 @@
         if (clockLocked && !force) return;
         if (clockDeadline && !force && Date.now() <= clockDeadline) return;
         const now = Date.now();
-        const into = ((now % ROUND_MS) + ROUND_MS) % ROUND_MS;
+        const iss = clockIssue || latestGameIssue || lastIssue || '';
+        const ims = iss ? issueMs(iss) : 0;
+        const base = ims || now - (now % ROUND_MS);
+        const into = ((now - base) % ROUND_MS + ROUND_MS) % ROUND_MS;
         clockDeadline = now + (ROUND_MS - into);
         clockValid = false;
         if (!clockIssue) clockIssue = latestGameIssue || lastIssue || '';
@@ -3050,7 +3075,9 @@
         if (!clockDeadline) { clockFallback(true); }
         else if (now > clockDeadline + 1200) {
             // hết kỳ → nối tiếp kỳ mới, hỏi lại máy chủ lấy kỳ/giờ chuẩn
-            clockDeadline = now + ROUND_MS;
+            // Dự phòng từ mốc cuối đã xác nhận (không lấy Date.now() lại) → đồng hồ
+            // không bị nhảy/lệch mỗi lần trận mới.
+            clockDeadline = (clockDeadline || now) + ROUND_MS;
             clockLocked = false;
             clockPoll();
             // kỳ vừa đóng = có thể đã có kết quả → chỉ xin 1 trang mới nhất
@@ -3564,6 +3591,10 @@
     let betLevels = BET_LEVELS_DEF.slice();
     let betPick = 0;                             // chỉ số mức đang chọn
     let betBusy = false;
+    let betSettlementBusy = false;
+    // Không lưu trạng thái bật: tải lại trang luôn phải bật lại bằng tay.
+    const autoBet = { on: false, busy: false, row: '', previousRow: '', keys: [], choices: [], wins: 0, index: 0,
+        sourceStart: 2, sourceRow: 0, sourceDigits: null, lastResult: null, sawFirstYellow: false };
 
     function betLoad() {
         try {
@@ -3596,6 +3627,7 @@
             const b = document.createElement('button');
             b.type = 'button';
             b.className = 'bet-lv';
+            b.disabled = autoBet.on;
             b.setAttribute('data-on', i === betPick ? '1' : '0');
             b.setAttribute('data-i', String(i));
             b.textContent = betFmt(n);
@@ -3748,15 +3780,20 @@
             }
             return info;
         }
-        // dự phòng: chia đều 1 phút (hoặc nhịp đã đo) tính từ bây giờ
-        const per = betClockPeriod || 60000;
-        const left = per - (now % per);
-        return { issue: String(info.issue || ''), endTime: now + left, guess: 1 };
+        // dự phòng: chia đều theo mốc kỳ (giờ mã kỳ hoặc mốc đồng hồ đã xác nhận) để đồng hồ
+        // cược không lệch so với đồng hồ bảng và đồng hồ game.
+        const per = betClockPeriod || ROUND_MS;
+        const iss = String(info.issue || clockIssue || '');
+        const ims = iss ? issueMs(iss) : 0;
+        const base = ims || (clockDeadline ? clockDeadline - ROUND_MS : now - (now % ROUND_MS));
+        const into = ((now - base) % per + per) % per;
+        return { issue: String(info.issue || ''), endTime: now + (per - into), guess: 1 };
     }
 
     // ---- ĐẶT CƯỢC ----
-    async function betPlace(side) {
+    async function betPlace(side, autoExpected) {
         try { betFxUnlock(); } catch (e) {} // mở quyền âm thanh bằng thao tác bấm của người dùng
+        if (autoExpected && (!autoBet.on || betPending || betSettlementBusy)) return false;
         if (betBusy) { betNote('Đang gửi lệnh trước — chờ chút.', 'warn'); return; }
         if (!getToken()) { betNote('Chưa có token — bấm 🔑 Token để dán token game.', 'err'); return; }
         const n = betCur();
@@ -3768,7 +3805,10 @@
 
         try {
             const info = await betIssueNow();
-            if (!info || !info.issue) { betNote('Không đọc được kỳ đang mở — thử lại.', 'err'); return; }
+            if (!info || !info.issue) { betNote('Không đọc được kỳ đang mở — thử lại.', 'err'); return false; }
+            if (autoExpected && (!autoBet.on || String(info.issue) !== autoExpected.issue || !info.endTime || info.endTime - Date.now() < 4000)) {
+                betNote('Kỳ hoặc thời gian không khớp — không gửi lệnh.', 'warn'); return false;
+            }
             if ($('betIssue')) $('betIssue').textContent = info.issue;
             betStartClock(info);
             if (info.endTime && info.endTime - Date.now() < 4000) {
@@ -3778,6 +3818,10 @@
 
             // kiểm tra số dư (không bắt buộc, chỉ cảnh báo)
             const bal = await balFetch(true);
+            if (autoExpected && (!autoBet.on || !isFinite(bal) || isTokenExpiredLocally(getToken(), 0)
+                || info.endTime - Date.now() < 4000 || betPending)) {
+                betNote('Không xác nhận được số dư, token hoặc thời gian — không gửi lệnh.', 'err'); return false;
+            }
             if (isFinite(bal) && betMoney(n) > bal) {
                 betNote('Không đủ số dư: cần ' + betFmt(betMoney(n)) + 'đ, đang có ' + betFmt(bal) + 'đ.', 'err');
                 return;
@@ -3794,7 +3838,8 @@
             });
             // Chụp ba kỳ đang tô ngay trước khi gửi, chỉ khoá nếu cược được chấp nhận.
             const selectedBeforeBet = auto5Snapshot();
-            const res = await apiPost(CFG.apiBet, body);
+            // Tự động chỉ gửi đúng MỘT request trực tiếp; lỗi mạng không thử lại để tránh cược trùng.
+            const res = await apiPost(CFG.apiBet, body, undefined, autoExpected ? { single: true } : undefined);
             const code = (res && (res.code !== undefined ? res.code : res.Code));
             if (code === 0 || code === 1) {
                 betNote('✔ Đã đặt ' + (c === 'B' ? 'LỚN' : 'NHỎ') + ' · ' + betFmt(betMoney(n))
@@ -3802,7 +3847,8 @@
                 betBeep(true);
                 // ghi vào lịch sử cược + chờ kết quả
                 betHistPush({ issue: String(info.issue), side: c, n: n, at: Date.now(), result: 'pending', num: '' });
-                betPending = { issue: String(info.issue), side: c, n: n, endTime: info.endTime || 0 };
+                betPending = { issue: String(info.issue), side: c, n: n, endTime: info.endTime || 0,
+                    autoRow: autoExpected ? autoExpected.row : '', autoSlot: autoExpected ? autoExpected.slot : -1 };
                 betRenderVals();
                 if (selectedBeforeBet) {
                     auto5Hold = { issues: selectedBeforeBet.issues, pattern: selectedBeforeBet.pattern,
@@ -3812,6 +3858,7 @@
                 }
                 try { betArmClose(betClockInfo || info); } catch (e) {}
                 try { setTimeout(function () { balFetch(true); }, 1200); } catch (e) {}
+                return true;
             } else {
                 const msg = String((res && (res.msg || res.message)) || '').slice(0, 140);
                 betNote('✕ Lệnh không vào: mã ' + code + (msg ? ' · ' + msg : ''), 'err');
@@ -3825,6 +3872,7 @@
             betBusy = false;
             if (btn) btn.removeAttribute('data-sending');
         }
+        return false;
     }
 
     function betBeep(ok) {
@@ -4070,17 +4118,18 @@
         const el = $('betClock');
         betRenderVals(); // luôn cập nhật nút đang cược, kể cả đồng hồ kỳ mới đã đổi
         if (!betClockInfo) { return; }
-        if (!betClockInfo.endTime) {
+        const end = betClockInfo.endTime || clockDeadline || 0;
+        if (!end) {
             if (el) { el.textContent = '--'; el.setAttribute('data-low', '0'); }
             return;
         }
-        const left = Math.max(0, betClockInfo.endTime - Date.now());
+        const left = Math.max(0, end - Date.now());
         const s = Math.ceil(left / 1000);
         const txt = s > 0 ? (Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0')) : 'đóng';
         if (el) { el.textContent = txt; el.setAttribute('data-low', s <= 10 ? '1' : '0'); }
         // vừa hết giờ kỳ → đọc ngay kỳ mới (khỏi đợi nhịp poll)
-        if (left <= 0 && betEndFired !== betClockInfo.endTime) {
-            betEndFired = betClockInfo.endTime;
+        if (left <= 0 && betEndFired !== end) {
+            betEndFired = end;
             // VỪA ĐÓNG KỲ: tô ngay 3 ô trống của hàng mới (không chờ có kết quả ô đầu)
             try { auto5OnRoundClosed(); } catch (e) {}
             // rồi hỏi kết quả NGAY để hàng mới hiện liền, không đợi nhịp
@@ -4137,11 +4186,13 @@
     }
 
     async function betCheckResult() {
-        if (!betPending) return;
+        if (!betPending || betSettlementBusy) return;
+        betSettlementBusy = true;
+        try {
         const p = betPending;
         const num = await betFetchResult(p.issue);
-        if (num === '') {
-            betNote('kỳ ' + p.issue + ' chưa có số — thử lại sau 4 giây…', 'warn');
+        if (!/^[0-9]$/.test(String(num))) {
+            betNote('kỳ ' + p.issue + ' chưa có kết quả hợp lệ — thử lại sau 4 giây…', 'warn');
             setTimeout(function () { betCheckResult(); }, 4000);
             return;
         }
@@ -4196,7 +4247,148 @@
             }
             betStatus('lose', '✕ THUA', lineMain + ' thua');
         }
+        try { autoBetSettled(p, res, fromIdx); } catch (e) { autoBetStop('Lỗi xử lý kết quả — đã dừng tự động.'); }
         try { setTimeout(function () { balFetch(true); }, 400); } catch (e) {}
+        } finally { betSettlementBusy = false; }
+    }
+
+    function autoBetStatus(text) {
+        const el = $('autoBetStatus'); if (el) el.textContent = text;
+    }
+    function autoBetUI() {
+        const btn = $('autoBetToggle');
+        if (btn) { btn.setAttribute('data-on', autoBet.on ? '1' : '0'); btn.textContent = autoBet.on ? '■ DỪNG TỰ ĐỘNG' : '▶ TỰ ĐỘNG CƯỢC'; }
+        ['betBig','betSmall','betLvEdit','autoSourceStart'].forEach(function (id) { const el = $(id); if (el) el.disabled = autoBet.on; });
+        betRenderLevels();
+    }
+    function autoBetStop(reason) {
+        autoBet.on = false;
+        autoBetUI();
+        autoBetStatus(reason || 'Đã dừng.');
+    }
+    function autoSameIssue(a, b) {
+        try { return /^\d+$/.test(String(a)) && /^\d+$/.test(String(b)) && BigInt(a) === BigInt(b); }
+        catch (e) { return false; }
+    }
+    // Hàng 0 là hàng đang điền; hàng 1 là ngay dưới nó, dù hàng 0 đã có 1–4 số.
+    // Bỏ qua hàng 1; bắt đầu từ số hàng người dùng chọn (mặc định 2).
+    function autoBetRowHasYellow(r) {
+        if (!cellEls[r] || cellEls[r].length < 5) return false;
+        for (let c = 0; c + 3 <= 5; c++) {
+            if ([0,1,2].every(function (k) {
+                const box = cellEls[r][c+k].box;
+                return box.getAttribute('data-tri') === '1' && box.getAttribute('data-tri-auto') !== '1';
+            })) return true;
+        }
+        return false;
+    }
+    // Mỗi lần bật máy: hàng 1 phải xuất hiện vàng ít nhất một lần.
+    // Nếu lúc bật đã vàng thì tính ngay; sau đó giữ điều kiện cho tới khi tắt.
+    function autoBetObserveRow1() {
+        if (autoBet.on && !autoBet.sawFirstYellow && perRow === 5 && autoBetRowHasYellow(1)) {
+            autoBet.sawFirstYellow = true;
+        }
+    }
+    function autoBetFindSource() {
+        for (let r = autoBet.sourceStart; r < rows; r++) {
+            if (!autoBetRowHasYellow(r)) continue;
+            const digits = cellEls[r].slice(0,5).map(function (cell) { return cell.val.textContent; });
+            // Hàng vàng gần nhất chưa đủ 5 số → chờ, không nhảy sang hàng khác.
+            return digits.every(function (d) { return /^[0-9]$/.test(d); }) ? { row: r, digits: digits } : null;
+        }
+        return null;
+    }
+    async function autoBetTick() {
+        if (!autoBet.on || autoBet.busy || betBusy || betPending || betSettlementBusy) return;
+        if (document.hidden) { autoBetStop('Trang bị ẩn — đã dừng tự động.'); return; }
+        if (!getToken() || isTokenExpiredLocally(getToken(), 0)) { autoBetStop('Token hết hạn hoặc chưa có — đã dừng.'); return; }
+        autoBetObserveRow1();
+        if (!autoBet.sawFirstYellow) { autoBetStatus('Chờ hàng 1 được tô vàng lần đầu.'); return; }
+        autoBet.busy = true;
+        try {
+            const info = await betIssueNow();
+            if (!autoBet.on) return;
+            if (!info || !info.issue || !info.endTime) { autoBetStop('Không xác nhận được kỳ và giờ đóng — đã dừng.'); return; }
+            if (perRow !== 5 || boardKeys.length < 10) { autoBetStatus('Chờ bảng 5 ô có dữ liệu.'); return; }
+            if (!autoBet.row) {
+                const keys = boardKeys.slice(0, 5);
+                if (!keys.every(function (k) { return /^\d+$/.test(String(k)); })) { autoBetStatus('Chờ bảng cập nhật.'); return; }
+                if (keys[0] === autoBet.previousRow || !autoSameIssue(info.issue, keys[0])) {
+                    autoBetStatus('Chờ ô 1 của hàng mới · kỳ mở ' + pad3(info.issue)); return;
+                }
+                if (keys.some(function (k) { return data.has(k); })) { autoBetStatus('Chờ hàng mới chưa có kết quả.'); return; }
+                autoBet.row = keys[0]; autoBet.keys = keys;
+                autoBet.sourceRow = -1;
+                autoBet.sourceDigits = null;
+                autoBet.lastResult = null;
+                autoBet.choices = [];
+                autoBet.index = 0; autoBet.wins = 0;
+            }
+            const slot = autoBet.index, expected = autoBet.keys[slot];
+            if (!expected || slot >= 5) { autoBetStop('Sai vị trí ô — đã dừng để tránh cược nhầm.'); return; }
+            if (!autoSameIssue(info.issue, expected)) {
+                if (/^\d+$/.test(String(info.issue)) && BigInt(info.issue) > BigInt(expected)) {
+                    autoBetStop('Đã qua kỳ ô ' + (slot+1) + ' — dừng, không cược bù.');
+                } else autoBetStatus('Chờ kỳ ô ' + (slot+1) + ' · đã thắng ' + autoBet.wins + '/2.');
+                return;
+            }
+            if (slot > 0 && !data.has(autoBet.keys[slot-1])) { autoBetStatus('Chờ bảng cập nhật kết quả ô trước.'); return; }
+            if (data.has(expected) || betHist.some(function (x) { return autoSameIssue(x.issue, expected); })) {
+                autoBetStop('Kỳ này đã có kết quả hoặc có trong lịch sử — không cược trùng.'); return;
+            }
+            if (info.endTime - Date.now() < 5000) { autoBetStop('Kỳ sắp đóng — dừng, không cược muộn.'); return; }
+            // Chọn hàng nguồn cho ô này:
+            // - Ô 1 hoặc ô trước THẮNG → xác định lại hàng tô màu gần nhất (có thể trượt vị trí).
+            // - Ô trước THUA → giữ nguyên hàng tô màu, chỉ cược sang cột tiếp theo (số cột của ô này).
+            let source;
+            if (slot === 0 || autoBet.lastResult === 'win') {
+                source = autoBetFindSource();
+                if (!source) { autoBetStatus('Chờ hàng đủ 5 số có 3 ô vàng từ hàng ' + autoBet.sourceStart + ' trở xuống (ô ' + (slot + 1) + ').'); return; }
+                autoBet.sourceRow = source.row;
+                autoBet.sourceDigits = source.digits;
+            } else {
+                // ô trước thua → giữ nguyên hàng tô màu, lấy số cột tiếp theo của cùng hàng đó
+                if (!autoBet.sourceDigits || autoBet.sourceDigits.length <= slot) {
+                    autoBetStatus('Hàng nguồn đã không còn đủ số — chờ hàng mới.');
+                    return;
+                }
+                source = { row: autoBet.sourceRow, digits: autoBet.sourceDigits };
+            }
+            const choice = Number(source.digits[slot]) >= 5 ? 'big' : 'small';
+            autoBet.choices[slot] = choice;
+            if ($('autoSourceInfo')) $('autoSourceInfo').textContent = 'Hàng nguồn ' + source.row + ' · ô ' + (slot + 1) + ' lấy số cột ' + (slot + 1) + ' = ' + source.digits[slot] + ' → ' + (choice === 'big' ? 'LỚN' : 'NHỎ');
+            autoBetStatus('Đang gửi ô ' + (slot+1) + '/5 · thắng ' + autoBet.wins + '/2.');
+            const ok = await betPlace(choice, { issue: String(info.issue), row: autoBet.row, slot: slot });
+            if (!ok && autoBet.on) autoBetStop('Không xác nhận được lệnh — đã dừng. Kiểm tra lịch sử game trước khi bật lại.');
+            else if (ok && autoBet.on) autoBetStatus('Đã gửi ô ' + (slot+1) + '/5 · chờ kết quả.');
+        } catch (e) {
+            if (autoBet.on) autoBetStop('Lỗi mạng hoặc dữ liệu — đã dừng. Kiểm tra lịch sử game.');
+        } finally { autoBet.busy = false; }
+    }
+    function autoBetSettled(p, result, fromIdx) {
+        if (!autoBet.on || !p || p.autoRow !== autoBet.row || p.autoSlot !== autoBet.index) return;
+        if (result !== 'win' && result !== 'lose') { autoBetStop('Không xác định được thắng/thua — đã dừng.'); return; }
+        if (result === 'win') autoBet.wins++;
+        autoBet.lastResult = result;
+        autoBet.index++;
+        const doneWins = autoBet.wins >= 2;
+        const doneCells = autoBet.index >= 5;
+        // Nếu lệnh cuối thắng nhưng mới chỉ có 1 thắng, sang hàng mới tăng 1 mức
+        // từ mức của lệnh ô 5; nếu ô 5 thua thì xử lý thua đã tăng 1 lần rồi.
+        const needsHigher = result === 'lose' || (doneCells && !doneWins);
+        if (needsHigher && fromIdx + 1 >= betLevels.length) {
+            autoBetStop('Đã hết các mức đã cài — dừng, không tự quay về mức đầu.'); return;
+        }
+        if (needsHigher && isFinite(balState.value) && balState.value < betMoney(betLevels[fromIdx + 1])) {
+            autoBetStop('Số dư không đủ mức tiếp theo — đã dừng.'); return;
+        }
+        if (doneCells && !doneWins && result === 'win') betSetPick(fromIdx + 1, 'Hết 5 ô chưa đủ 2 thắng → tăng một mức cho hàng mới.');
+        if (doneWins || doneCells) {
+            autoBet.previousRow = autoBet.row; autoBet.row = ''; autoBet.keys = []; autoBet.choices = [];
+            autoBetStatus((doneWins ? 'Đủ 2 thắng' : 'Hết 5 ô') + ' · chờ ô 1 của hàng mới.');
+        } else {
+            autoBetStatus('Ô ' + autoBet.index + ' ' + (result === 'win' ? 'thắng' : 'thua') + ' · thắng ' + autoBet.wins + '/2 · chờ ô tiếp.');
+        }
     }
 
     function betWatchIssue(info) {
@@ -4382,6 +4574,39 @@
             paintCollapse();
         });
 
+        const sourceInput = $('autoSourceStart');
+        if (sourceInput) {
+            try { const saved = Number(localStorage.getItem('vn168_auto_source_start_v1')); if (Number.isInteger(saved) && saved >= 2) sourceInput.value = String(saved); } catch (e) {}
+            sourceInput.addEventListener('change', function () {
+                const n = Number(sourceInput.value);
+                if (Number.isInteger(n) && n >= 2 && n < rows) {
+                    try { localStorage.setItem('vn168_auto_source_start_v1', String(n)); } catch (e) {}
+                }
+            });
+        }
+        const autoToggle = $('autoBetToggle');
+        if (autoToggle) autoToggle.addEventListener('click', function () {
+            if (autoBet.on) { autoBetStop('Đã dừng theo yêu cầu. Lệnh đã gửi vẫn phải chờ kết quả.'); return; }
+            if (betPending || betBusy || betSettlementBusy) { autoBetStatus('Đang có lệnh hoặc đang đối chiếu — chờ xong rồi bật.'); return; }
+            if (!getToken() || isTokenExpiredLocally(getToken(), 0)) { autoBetStatus('Chưa có token hợp lệ.'); return; }
+            if (perRow !== 5) { autoBetStatus('Cần bảng 5 ô mỗi hàng.'); return; }
+            if (betLvOpen) { autoBetStatus('Hãy lưu hoặc đóng phần đổi mức trước khi bật.'); return; }
+            const sourceStart = Number(sourceInput && sourceInput.value);
+            if (!Number.isInteger(sourceStart) || sourceStart < 2 || sourceStart >= rows) {
+                autoBetStatus('Chọn số hàng từ 2 đến ' + (rows - 1) + '.'); return;
+            }
+            if (!window.confirm('Bật TỰ ĐỘNG CƯỢC TIỀN THẬT theo các mức đã cài? Máy sẽ gửi lệnh thật khi đủ điều kiện.')) return;
+            autoBet.on = true; autoBet.busy = false; autoBet.row = ''; autoBet.previousRow = '';
+            autoBet.sourceStart = sourceStart; autoBet.sourceRow = 0; autoBet.sawFirstYellow = false;
+            if ($('autoSourceInfo')) $('autoSourceInfo').textContent = 'Chờ tìm hàng vàng từ hàng ' + sourceStart + ' trở xuống.';
+            autoBet.keys = []; autoBet.choices = []; autoBet.wins = 0; autoBet.index = 0;
+            autoBetUI(); autoBetStatus('Đã bật · chờ hàng 1 được tô vàng lần đầu.');
+            autoBetTick();
+        });
+        setInterval(autoBetTick, 2000);
+        document.addEventListener('visibilitychange', function () {
+            if (document.hidden && autoBet.on) autoBetStop('Đã dừng vì trang bị ẩn. Kiểm tra lịch sử trước khi bật lại.');
+        });
         const soundTest = $('betSoundTest');
         let soundTestBomb = true;
         if (soundTest) soundTest.addEventListener('click', function () {
@@ -4521,5 +4746,7 @@
     </div>
 </div>
 
-</body>
+<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a63c21911f72045b',t:'MTc5NjIzMzM3Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a63c21911f72045b',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a63c35162e290445',t:'MTc5NjIzNDE3Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a63c35162e290445',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
