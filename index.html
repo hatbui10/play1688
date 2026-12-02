@@ -224,7 +224,7 @@
         }
         /* ================= CƯỢC THẬT ================= */
         .bet-bar {
-            margin: 10px 0 0; padding: 9px 12px 10px; border-radius: 12px;
+            margin: 10px 0 0; padding: 10px 12px 10px; border-radius: 12px;
             background: linear-gradient(180deg, #1a1226, #120d1c);
             box-shadow: inset 0 0 0 1px #4c1d95;
         }
@@ -258,8 +258,12 @@
         .bet-body { margin-top: 9px; }
         .bet-body[hidden] { display: none; }
 
+        /* ---- 5 dòng gọn ---- */
+        .bet-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 7px 0; }
+        .bet-row.bet-row-1 { gap: 14px; }
+
         .bet-issue {
-            display: flex; align-items: center; gap: 7px; margin-bottom: 8px;
+            display: flex; align-items: center; gap: 7px;
             font: 700 10.5px/1 system-ui, sans-serif; color: #64748b;
         }
         .bet-issue-no {
@@ -279,7 +283,7 @@
         .bs-clock[data-guess="1"] { color: #94a3b8; }
         .bs-clock[data-guess="1"]::before { content: '≈'; }
 
-        .bet-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; }
+        .bet-btns { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; width: 100%; }
         .bet-btn {
             display: flex; flex-direction: column; align-items: center; justify-content: center;
             gap: 3px; height: 62px; border-radius: 11px; cursor: pointer;
@@ -310,19 +314,16 @@
         @keyframes betActiveSoft { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.12); } }
         @media (prefers-reduced-motion: reduce) { .bet-btn[data-bet-active="1"] { animation: none; } }
 
-        .auto-bet-box { margin-top: 9px; display: flex; gap: 8px; align-items: center; }
-        .auto-bet-btn { flex: 0 0 auto; padding: 9px 12px; border-radius: 9px; cursor: pointer;
+        .auto-bet-box { display: flex; gap: 8px; align-items: center; }
+        .auto-bet-btn { flex: 0 0 auto; padding: 9px 14px; border-radius: 9px; cursor: pointer;
             font: 900 12px system-ui, sans-serif; color: #052e16; background: #86efac; border: 1px solid #22c55e; }
         .auto-bet-btn[data-on="1"] { color: #fff; background: #b91c1c; border-color: #f87171; }
         .auto-bet-status { font: 700 11px/1.35 system-ui, sans-serif; color: #cbd5e1; }
-        .auto-source-settings { margin-top: 9px; display: flex; flex-wrap: wrap; gap: 7px; align-items: center;
-            font: 700 11px/1.4 system-ui, sans-serif; color: #cbd5e1; }
-        .auto-source-settings input { width: 54px; padding: 5px 6px; border-radius: 7px; border: 1px solid #596b8a;
-            background: #111c30; color: #fff; font: 800 13px system-ui, sans-serif; }
-        .auto-source-settings small { color: #93a5bf; font-size: 10px; }
-        .auto-source-info { margin-top: 4px; color: #fde68a; font: 700 11px/1.4 system-ui, sans-serif; }
-        .bet-levels { margin-top: 9px; }
-        .bet-lv-head { display: flex; align-items: center; gap: 6px; margin-bottom: 5px; }
+
+        /*ẩn các phần phụ đã gọn bớt (giữ ID để JS không lỗi) */
+        .auto-source-settings { display: none !important; }
+        .auto-source-info { font: 700 11px/1.4 system-ui, sans-serif; color: #fde68a; margin-left: 8px; }
+        .bet-lv-head { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
         .bet-lv-head > span { white-space: nowrap; }
         .bet-lv-edit {
             margin-left: auto; flex: 0 0 auto; cursor: pointer; white-space: nowrap;
@@ -362,26 +363,6 @@
         .blp-hint { margin-top: 5px; font: 700 9.5px/1.3 system-ui, sans-serif; color: #475569; }
         .blp-hint[data-kind="err"] { color: #fca5a5; }
         .blp-hint[data-kind="ok"] { color: #34d399; }
-        /* ===== hộp token gọn ===== */
-        .dlg-token { max-width: 380px; padding: 14px 14px 13px; }
-        .dtk-head { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
-        .dtk-head h2 { margin: 0; font: 900 13px/1.2 system-ui, sans-serif; letter-spacing: .06em; color: #7dd3fc; }
-        .dtk-x {
-            margin-left: auto; width: 28px; height: 28px; border-radius: 8px; cursor: pointer;
-            background: #1e293b; color: #94a3b8; border: 1px solid #334155; padding: 0;
-            font: 900 13px/1 system-ui, sans-serif;
-        }
-        .dtk-x:active { transform: scale(.95); }
-        .dtk-inp {
-            width: 100%; box-sizing: border-box; height: 40px;
-            background: #0b1424; color: #e2e8f0; border: 1px solid #33456a; border-radius: 8px;
-            padding: 0 10px; outline: none;
-            font: 700 12px/40px ui-monospace, Menlo, Consolas, monospace;
-        }
-        .dtk-inp:focus { border-color: #38bdf8; box-shadow: 0 0 0 3px rgba(56,189,248,.16); }
-        .dtk-acts { margin-top: 10px; }
-        .dtk-save { width: 100%; height: 40px; font-size: 13px; }
-        .dlg-token .token-paste-note { margin-top: 8px; min-height: 14px; font-size: 11px; font-weight: 700; color: #8b9cb6; }
         .bet-lv-note {
             letter-spacing: 0; font-weight: 700; color: #64748b; white-space: nowrap;
             overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto;
@@ -418,13 +399,13 @@
             color: #2b1503 !important; border-color: #f59e0b !important;
             box-shadow: 0 0 0 2px rgba(250,204,21,.35), 0 2px 0 #92400e !important;
         }
-        .bet-note {
-            margin-top: 8px; min-height: 13px;
+        .bet-note { margin-top: 8px; min-height: 13px;
             font: 700 10.5px/1.35 system-ui, sans-serif; color: #64748b;
-        }
+            display: none !important; }
         .bet-note[data-kind="ok"] { color: #34d399; }
         .bet-note[data-kind="warn"] { color: #fbbf24; }
         .bet-note[data-kind="err"] { color: #fca5a5; }
+
         /* ===== popup thắng / thua (tự tắt sau 2s) ===== */
         .bet-pop {
             position: fixed; inset: 0; z-index: 9999; display: flex;
@@ -933,68 +914,85 @@
         <div class="bet-head">
             <span class="bet-title">CƯỢC THẬT</span>
             <button class="bet-sound-test" id="betSoundTest" type="button" title="Thử tiếng và hiệu ứng, không đặt cược">🔊 Thử</button>
-            <span class="bet-bal" id="betBal" data-kind="off">—</span>
             <button class="bet-toggle" id="betToggle" type="button" aria-expanded="true"
                     title="Thu gọn / mở rộng khung cược">▾</button>
         </div>
 
         <div class="bet-body" id="betBody">
-            <div class="bet-issue">
-                <span class="bet-issue-lab">KỲ</span>
-                <span class="bet-issue-no" id="betIssue">—</span>
-                <span class="bet-issue-clock" id="betClock">--</span>
-            </div>
-
-            <div class="bet-btns">
-                <button class="bet-btn bet-big" id="betBig" type="button">
-                    <span class="bb-lab">LỚN</span>
-                    <span class="bb-val" id="betBigVal">—</span>
-                </button>
-                <button class="bet-btn bet-small" id="betSmall" type="button">
-                    <span class="bb-lab">NHỎ</span>
-                    <span class="bb-val" id="betSmallVal">—</span>
-                </button>
-            </div>
-
-            <div class="auto-source-settings">
-                <label for="autoSourceStart">Tìm hàng vàng từ hàng số</label>
-                <input id="autoSourceStart" type="number" min="2" step="1" value="2" inputmode="numeric" aria-describedby="autoSourceHelp">
-                <small id="autoSourceHelp">Hàng 1 là hàng ngay dưới hàng đang điền. Máy chờ hàng 1 vàng lần đầu sau khi bật.</small>
-            </div>
-            <div class="auto-source-info" id="autoSourceInfo" role="status">Chưa chọn hàng nguồn.</div>
-            <div class="auto-bet-box">
-                <button id="autoBetToggle" class="auto-bet-btn" type="button" data-on="0">▶ TỰ ĐỘNG CƯỢC</button>
-                <span id="autoBetStatus" class="auto-bet-status" role="status" aria-live="polite">Đang tắt</span>
-            </div>
-            <div class="bet-levels">
-                <div class="bet-lv-head">
-                    <span id="betLvTitle">MỨC CƯỢC</span>
-                    <span class="bet-lv-note" id="betLvNote">bấm để chọn</span>
-                    <button class="bet-lv-edit" id="betLvEdit" type="button">✎ Đổi mức</button>
+            <!-- Dòng 1: số dư + đồng hồ đếm ngược -->
+            <div class="bet-row bet-row-1">
+                <span class="bet-bal" id="betBal" data-kind="off">—</span>
+                <div class="bet-issue">
+                    <span class="bet-issue-lab">KỲ</span>
+                    <span class="bet-issue-no" id="betIssue">—</span>
+                    <span class="bet-issue-clock" id="betClock">--</span>
                 </div>
+            </div>
+
+            <!-- Dòng 2: nút đổi mức + nút tự động cược -->
+            <div class="bet-row bet-row-2">
+                <button class="bet-lv-edit" id="betLvEdit" type="button">✎ Đổi mức</button>
+                <div class="auto-bet-box">
+                    <button id="autoBetToggle" class="auto-bet-btn" type="button" data-on="0">▶ TỰ ĐỘNG CƯỢC</button>
+                    <span id="autoBetStatus" class="auto-bet-status" role="status" aria-live="polite">Đang tắt</span>
+                </div>
+            </div>
+
+            <!-- Dòng 3: nút LỚN / NHỎ -->
+            <div class="bet-row bet-row-3">
+                <div class="bet-btns">
+                    <button class="bet-btn bet-big" id="betBig" type="button">
+                        <span class="bb-lab">LỚN</span>
+                        <span class="bb-val" id="betBigVal">—</span>
+                    </button>
+                    <button class="bet-btn bet-small" id="betSmall" type="button">
+                        <span class="bb-lab">NHỎ</span>
+                        <span class="bb-val" id="betSmallVal">—</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Dòng 4: các mức cược -->
+            <div class="bet-row bet-row-4">
                 <div class="bet-lv-list" id="betLevels"></div>
-
-                <div class="bet-lv-panel" id="betLvPanel" hidden>
-                    <div class="blp-lab">Sửa mức cược — cách nhau bằng <b>,</b> hoặc dấu cách (đơn vị = 1.000đ)</div>
-                    <input class="blp-ta" id="betLvText" type="text" spellcheck="false" autocomplete="off"
-                           inputmode="numeric" placeholder="1, 2, 5, 10, 20, 50, 100, 200">
-                    <div class="blp-actions">
-                        <button class="blp-btn blp-save" id="betLvSave" type="button">💾 Lưu</button>
-                        <button class="blp-btn" id="betLvReset" type="button">Mặc định</button>
-                        <button class="blp-btn" id="betLvCancel" type="button">Huỷ</button>
-                    </div>
-                    <div class="blp-hint" id="betLvHint"></div>
-                </div>
             </div>
 
-            <div class="bet-note" id="betNote" role="status" aria-live="polite"></div>
-            <div class="bet-hist" id="betHistBox">
-                <div class="bh-head" id="bhHead" role="button" tabindex="0">
-                    <span>LỊCH SỬ CƯỢC</span>
-                    <span class="bh-chip" id="bhChip">0</span>
-                    <span class="bh-arrow" id="bhArrow">▸</span>
+            <!-- Panel đổi mức (hiện khi bấm ✎ Đổi mức) -->
+            <div class="bet-lv-panel" id="betLvPanel" hidden>
+                <div class="blp-lab">Sửa mức cược — cách nhau bằng <b>,</b> hoặc dấu cách (đơn vị = 1.000đ)</div>
+                <input class="blp-ta" id="betLvText" type="text" spellcheck="false" autocomplete="off"
+                       inputmode="numeric" placeholder="1, 2, 5, 10, 20, 50, 100, 200">
+                <div class="blp-actions">
+                    <button class="blp-btn blp-save" id="betLvSave" type="button">💾 Lưu</button>
+                    <button class="blp-btn" id="betLvReset" type="button">Mặc định</button>
+                    <button class="blp-btn" id="betLvCancel" type="button">Huỷ</button>
                 </div>
-                <div class="bh-list" id="bhList" hidden></div>
+                <div class="blp-hint" id="betLvHint"></div>
+            </div>
+
+            <!-- Dòng 5: hàng tô màu được chọn (chú thích gọn) -->
+            <div class="bet-row bet-row-5">
+                <div class="auto-source-info" id="autoSourceInfo" role="status">Chưa chọn hàng nguồn.</div>
+            </div>
+
+            <!-- Các phần杂 đã ẩn (giữ ID cho JS): âm thanh, cài đặt nguồn, ghi chú, lịch sử -->
+            <div style="display:none">
+                <span id="betLvTitle">MỨC CƯỢC</span>
+                <span id="betLvNote">bấm để chọn</span>
+                <div class="auto-source-settings">
+                    <label for="autoSourceStart">Tìm hàng vàng từ hàng số</label>
+                    <input id="autoSourceStart" type="number" min="2" step="1" value="2" inputmode="numeric" aria-describedby="autoSourceHelp">
+                    <small id="autoSourceHelp">Hàng 1 là hàng ngay dưới hàng đang điền. Máy chờ hàng 1 vàng lần đầu sau khi bật.</small>
+                </div>
+                <div class="bet-note" id="betNote" role="status" aria-live="polite"></div>
+                <div class="bet-hist" id="betHistBox">
+                    <div class="bh-head" id="bhHead" role="button" tabindex="0">
+                        <span>LỊCH SỬ CƯỢC</span>
+                        <span class="bh-chip" id="bhChip">0</span>
+                        <span class="bh-arrow" id="bhArrow">▸</span>
+                    </div>
+                    <div class="bh-list" id="bhList" hidden></div>
+                </div>
             </div>
         </div>
     </section>
@@ -4735,18 +4733,8 @@
     init();
 })();
 </script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a619d1d399082637',t:'MTc5NTg3MzU5NQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a619d1d399082637',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><!-- ================= POPUP THẮNG / THUA ================= -->
-<div class="bet-pop" id="betPop" hidden aria-live="assertive">
-    <div class="bp-fx" id="bpFx" aria-hidden="true"></div>
-    <div class="bp-card" id="betPopCard" data-kind="win">
-        <div class="bp-icon" id="bpIcon">✔</div>
-        <div class="bp-title" id="bpTitle"></div>
-        <div class="bp-line" id="bpLine"></div>
-        <div class="bp-mv" id="bpMove"></div>
-    </div>
-</div>
 
-<script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a63c21911f72045b',t:'MTc5NjIzMzM3Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a63c21911f72045b',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a63c35162e290445',t:'MTc5NjIzNDE3Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a63c35162e290445',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+
+
+</body>
 </html>
