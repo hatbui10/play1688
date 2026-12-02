@@ -1211,7 +1211,7 @@
         <div class="bet-head">
             <button class="bet-lv-edit" id="betLvEdit" type="button">✎ Đổi mức</button>
             <div class="auto-bet-box">
-                <button id="autoBetToggle" class="auto-bet-btn" type="button" data-on="0">▶ TỰ ĐỘNG CƯỢC</button>
+                <button id="autoBetToggle" class="auto-bet-btn" type="button" data-on="0" style="display:none">▶ TỰ ĐỘNG CƯỢC</button>
             </div>
             <button class="bet-sound-test" id="betSoundTest" type="button" title="Bật/tắt âm thanh game">🔊</button>
             <button class="bet-toggle" id="betToggle" type="button" aria-expanded="true"
@@ -4602,13 +4602,18 @@
     function autoBetUI() {
         const btn = $('autoBetToggle');
         if (btn) { btn.setAttribute('data-on', autoBet.on ? '1' : '0'); btn.textContent = autoBet.on ? '■ DỪNG TỰ ĐỘNG' : '▶ TỰ ĐỘNG CƯỢC'; }
-        ['betBig','betSmall','betLvEdit','autoSourceStart'].forEach(function (id) { const el = $(id); if (el) el.disabled = autoBet.on; });
+        ['betLvEdit','autoSourceStart'].forEach(function (id) { const el = $(id); if (el) el.disabled = autoBet.on; });
+        // betBig/betSmall luôn cho phép cược thủ công
+        const bBig = $('betBig'), bSm = $('betSmall');
+        if (bBig) bBig.disabled = false;
+        if (bSm) bSm.disabled = false;
         betRenderLevels();
     }
     function autoBetStop(reason) {
-        // KHÔNG tắt autoBet.on — nút TỰ ĐỘNG CƯỢC vẫn bật cho đến khi người dùng tự tắt
+        // Tắt autoBet.on khi người dùng bấm tay tắt (nút toggle). autoBetTick() KHÔNG gọi hàm này nữa.
+        autoBet.on = false;
         autoBetUI();
-        autoBetStatus(reason || 'Đang chờ...');
+        autoBetStatus(reason || 'Đã dừng.');
     }
     function autoSameIssue(a, b) {
         try { return /^\d+$/.test(String(a)) && /^\d+$/.test(String(b)) && BigInt(a) === BigInt(b); }
@@ -5114,7 +5119,7 @@
 </div>
 
 
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a63d06e7bcf88b94',t:'MTc5NjI0Mjc3MQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a63d06e7bcf88b94',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a63d21f5cfee5ea6',t:'MTc5NjI0Mzg3OQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a63d21f5cfee5ea6',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 </html>
 </style>
 </head>
