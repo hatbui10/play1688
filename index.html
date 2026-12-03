@@ -3890,10 +3890,9 @@ const autoBet = {
     row: '', index: 0, wins: 0,       // hàng hiện tại, chỉ số ô trống, số thắng
     sourceRow: -1,                    // hàng B (có >=3 ô vàng)
     sourceDigits: [],                 // 5 số của hàng B
-    emptyCols: [],                    // danh sách cột trống của hàng 0
+    emptyCols: [],                    // danh sách cột trống của hàng 1
     emptyIndex: 0,                    // chỉ số ô trống hiện tại đang cược
-    hlRow: -1, hlCol: -1,             // ô đang được nhấp nhay để cược
-    readyToBet: false                 // đã chờ hàng 0 chạy xong (full) chưa
+    hlRow: -1, hlCol: -1              // ô đang được nhấp nhay để cược
 };
 function autoBetClearHighlight() {
     if (autoBet.hlRow >= 0 && autoBet.hlCol >= 0 && cellEls[autoBet.hlRow]) {
@@ -3911,7 +3910,6 @@ function autoBetSetHighlight(r, c) {
 function autoBetStop(reason) {
     autoBet.on = false;
     autoBetClearHighlight();
-    autoBet.readyToBet = false;
     autoBetUI();
     autoBetStatus(reason || 'Đã dừng.');
 }
@@ -3971,7 +3969,6 @@ function autoBetHandleResult(res) {
             autoBet.sourceRow = -1; autoBet.sourceDigits = [];
             autoBet.emptyCols = []; autoBet.emptyIndex = 0;
             autoBetStatus('Thắng 2 kỳ · dừng dải · chờ hàng mới.');
-            autoBet.readyToBet = false;
             return;
         }
         autoBetStatus('Thắng · ' + autoBet.wins + '/2 thắng · xác định lại Hàng B · cược ô trống tiếp theo.');
@@ -3991,32 +3988,10 @@ async function autoBetTick() {
     // Hàng 0 = hàng trống (đặt cược), Hàng B = hàng dưới hàng 1 có >=3 ô vàng
     if (!cellEls[0] || cellEls[0].length < 5) { autoBetStatus('Chưa có hàng 0 — đang tải…'); return; }
     if (!cellEls[1] || cellEls[1].length < 5) { autoBetStatus('Chưa có hàng 1 — đang tải…'); return; }
-
-    // Kiểm tra hàng 0 có ô trống nào không
+    // Chỉ dừng khi hết 5 ô hoặc thắng 2 kỳ. Không dừng chỉ vì 3 ô đầu đã có số.
+    // Kiểm tra hàng 0 có ô trống
     var emptyColsCheck = autoBetGetEmptyCols();
-
-    // Chưa sẵn sàng cược: chờ hàng 0 chạy xong (full 5 ô có số)
-    if (!autoBet.readyToBet) {
-        if (emptyColsCheck.length > 0) {
-            autoBetStatus('Chờ hàng 0 chạy xong (5 ô có số) mới đặt cược…');
-            return;
-        }
-        // Hàng 0 vừa full → sẵn sàng cược hàng mới tiếp theo
-        autoBet.readyToBet = true;
-        autoBetStatus('Hàng 0 đã full · sẵn sàng đặt cược hàng mới.');
-        return;
-    }
-
-    // Đã sẵn sàng: nếu hàng 0 không còn ô trống → chờ hàng mới full
-    if (emptyColsCheck.length === 0) {
-        autoBet.readyToBet = false;
-        autoBet.row = ''; autoBet.index = 0; autoBet.wins = 0;
-        autoBet.sourceRow = -1; autoBet.sourceDigits = [];
-        autoBet.emptyCols = []; autoBet.emptyIndex = 0;
-        autoBetStatus('Hàng 0 đã full · chờ hàng mới chạy xong…');
-        return;
-    }
-
+    if (emptyColsCheck.length === 0) { autoBetStatus('Hàng 0 không có ô trống · chờ hàng mới.'); return; }
     autoBet.busy = true;
     try {
         if (!autoBet.row) {
@@ -4026,8 +4001,7 @@ async function autoBetTick() {
             autoBet.sourceDigits = src.digits;
             autoBet.row = boardKeys[0] || '';
             autoBet.index = 0;
-            autoBet.wins = 0;
-            // Luôn tính toán lại danh sách ô trống khi bắt đầu chu kỳ mới (sau thắng hoặc lần đầu)
+            // Giữ wins (đã tăng trong handleResult), chỉ tính toán lại danh sách ô trống
             autoBet.emptyCols = autoBetGetEmptyCols();
             autoBet.emptyIndex = 0;
             if (!autoBet.row) { autoBetStatus('Chờ bảng cập nhật mã kỳ.'); return; }
@@ -4057,12 +4031,10 @@ async function autoBetTick() {
             return; // đã đặt cược, chờ kết quả
         }
         // Đã cược hết tất cả ô trống nhưng chưa đủ 2 thắng
-        // → xác định lại Hàng B mới cho dải sau, giữ mức cược đã tăng
         autoBet.row = ''; autoBet.index = 0; autoBet.wins = 0;
         autoBet.sourceRow = -1; autoBet.sourceDigits = [];
         autoBet.emptyCols = []; autoBet.emptyIndex = 0;
-        autoBet.readyToBet = false; // chờ hàng mới full trước khi cược tiếp
-        autoBetStatus('Hết 5 ô · tăng mức cược · xác định lại Hàng B mới · chờ hàng mới.');
+        autoBetStatus('Hết ô trống hàng 0 · chưa đủ 2 thắng · chờ hàng mới.');
     } catch (e) {
         autoBetClearHighlight();
         autoBetStatus('Lỗi: ' + String(e.message || e).slice(0, 80));
@@ -4757,5 +4729,5 @@ let betCloseTimer = null;
 </div>
 
 <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js/vce701823e78c4301a35b7e07294d87301792088814092" integrity="sha512-UKNk8GbxkABxKcXYuLkO16EleLGUkcvJWtpSNmExE0Too3ZaFAxTscNWEc1OdAv5/BikHawapSCaiD2XCmp+Bw==" data-cf-beacon='{"version":"2024.11.0","token":"1954b47c125f43f8b4338b3c4f804e4f","spa":2}' crossorigin="anonymous"></script>
-<script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a642b355d84008b3',t:'MTc5NjMwMjI2Mg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a642b355d84008b3',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</body>
 </html>
