@@ -7018,6 +7018,20 @@
                     return true;
                 }
 
+
+                // ---- bảng ☰ CÔNG THỨC: chuyển vào khung đang mở (ảo / thật) để luôn bấm được ----
+                function dmMenuHost() {
+                    const menu = $('wlMenu');
+                    if (!menu) return;
+                    const isReal = document.body.getAttribute('data-real') === '1';
+                    const box = isReal ? $('wlBoxR') : $('wlBox');
+                    if (!box) return;
+                    if (menu.parentNode === box) return;
+                    const head = box.querySelector('.wl-head');
+                    if (head && head.nextSibling) box.insertBefore(menu, head.nextSibling);
+                    else box.appendChild(menu);
+                }
+
                 // ---- KHUNG DÙNG CHUNG: chuyển #cfgBox sang khung đang mở (ảo / thật) ----
                 function dmCfgHost() {
                     const slotR = $('dmCfgSlotR'), demo = $('dmCard');
@@ -7609,6 +7623,24 @@
                     }
                 }
 
+                // BẬT / TẮT bảng ☰ CÔNG THỨC 3 VÒNG (dùng chung cho cả 2 khung)
+                function wlMenuToggle(force) {
+                    const menu = $('wlMenu');
+                    const b1 = $('wlMenuBtn'), b2 = $('wlMenuBtnR');
+                    if (!menu) return;
+                    const open = (force === true) ? menu.hidden : (force === false ? false : menu.hidden);
+                    menu.hidden = !open;
+                    [b1, b2].forEach(function (b) { if (b) b.setAttribute('aria-expanded', open ? 'true' : 'false'); });
+                    if (!open) return;
+                    [1, 2, 3].forEach(function (w) { const inp = $('wlPat' + w); if (inp) inp.value = wlPat[w] || ''; });
+                    const h = $('wlMenuHint');
+                    if (h) { h.setAttribute('data-kind', ''); h.textContent = 'Ô vàng = vòng vừa quay · ô tím = ô đang dùng để cược.'; }
+                    if (!($('wlPatSync') && $('wlPatSync').textContent)) {
+                        wlPatPaint(wlPatAt
+                            ? ('trên máy: lưu lúc ' + new Date(wlPatAt).toLocaleTimeString('vi-VN') + ' · ' + (wlPatFromCloud ? 'nhận từ Firebase' : 'chưa đẩy lên Firebase'))
+                            : 'chưa có mốc đồng bộ — bấm ☁ để đẩy công thức lên Firebase', '');
+                    }
+                }
                 function wlBind() {
                     const menuBtn = $('wlMenuBtn'), menu = $('wlMenu');
                     if (menuBtn && menu) {
@@ -7783,7 +7815,7 @@
                     dmTab = (which === 'real') ? 'real' : 'demo';
                     if (save !== false) { try { localStorage.setItem(DM_TAB_LS, dmTab); } catch (e) {} }
                     dmTabPaint();
-                    try { dmCfgHost(); dmCfgBindEdit(); dmCfgPaintHead(); } catch (e) {}
+                    try { dmCfgHost(); dmCfgBindEdit(); dmCfgPaintHead(); dmMenuHost(); } catch (e) {}
                     try { wlPaint(); wlStat(); rbMirror(); } catch (e) {}
                 }
                 function rwInit() {
@@ -7812,10 +7844,14 @@
                     try { setInterval(tick, 2000); } catch (e) {}
                     try { rbAutoBind(); } catch (e) {}
                     try { rbHistBind(); rbHistPaint(); } catch (e) {}
-                    try { dmCfgHost(); dmCfgBindEdit(); dmCfgPaintHead(); } catch (e) {}
+                    try { dmCfgHost(); dmCfgBindEdit(); dmCfgPaintHead(); dmMenuHost(); } catch (e) {}
                     try { rbMirrorStart(); } catch (e) {}
+                    // nút ☰ của khung THẬT — dùng chung bảng công thức với khung ảo
                     const wmR = $('wlMenuBtnR');
-                    if (wmR) wmR.addEventListener('click', function () { const b = $('wlMenuBtn'); if (b) b.click(); });
+                    if (wmR) wmR.addEventListener('click', function (ev) {
+                        try { ev.preventDefault(); ev.stopPropagation(); } catch (e) {}
+                        wlMenuToggle();
+                    });
                 }
 
                 // ---- theo dõi: bảng có nhận được kết quả mới không ----
@@ -8096,6 +8132,6 @@
         <script>
             (function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a632aa826aec03d7',t:'MTc5NjEzNDEyOQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a632aa826aec03d7',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();
         </script>
-    <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a65b837bad2ec7b9',t:'MTc5NjU2MjQ0Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a65b837bad2ec7b9',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6757943db5f5de7',t:'MTc5NjgzNDY1Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6757943db5f5de7',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+    <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a65b837bad2ec7b9',t:'MTc5NjU2MjQ0Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a65b837bad2ec7b9',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 
 </html>
