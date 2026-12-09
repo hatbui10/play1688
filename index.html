@@ -1257,6 +1257,14 @@
             .wl-menu-hint { font: 700 9px/1.4 system-ui, sans-serif; color: #64748b; margin: 2px 0 6px; }
             .wl-menu-hint[data-kind="ok"] { color: #34d399; }
             .wl-menu-hint[data-kind="err"] { color: #f87171; }
+            .wl-menu-sync { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; flex-wrap: wrap; }
+            .wl-menu-act.sync {
+                background: linear-gradient(180deg, #0ea5e9, #0369a1); color: #e0f2fe; border-color: #0284c7;
+                box-shadow: 0 2px 0 #075985;
+            }
+            .wl-menu-sync-st { flex: 1 1 auto; min-width: 0; font: 800 9px/1.3 system-ui, sans-serif; color: #64748b; }
+            .wl-menu-sync-st[data-kind="ok"] { color: #34d399; }
+            .wl-menu-sync-st[data-kind="err"] { color: #f87171; }
             .wl-menu-acts { display: flex; gap: 6px; }
             .wl-menu-act {
                 flex: 1 1 auto; cursor: pointer; padding: 7px 6px; border-radius: 7px;
@@ -1471,7 +1479,11 @@
                             <input class="wl-menu-in" id="wlPat3" type="text" inputmode="numeric" spellcheck="false" autocomplete="off" maxlength="40">
                             <button class="wl-menu-save" data-i="3" type="button">💾</button>
                         </div>
-                        <div class="wl-menu-hint" id="wlMenuHint">Mỗi lần chỉ quay 1 vòng, 2 vòng còn lại giữ nguyên.</div>
+                        <div class="wl-menu-hint" id="wlMenuHint">Mỗi lần chỉ quay 1 vòng, 2 vòng còn lại giữ nguyên. Công thức lưu 💾 là tự đẩy lên Firebase, máy khác mở trang sẽ nhận theo.</div>
+                        <div class="wl-menu-sync">
+                            <button class="wl-menu-act sync" id="wlPatSyncBtn" type="button">☁ Đồng bộ lên Firebase</button>
+                            <span class="wl-menu-sync-st" id="wlPatSync" data-kind=""></span>
+                        </div>
                         <div class="wl-menu-acts">
                             <button class="wl-menu-act" id="wlMenuReset" type="button">Mặc định 010 / 1010 / 01</button>
                             <button class="wl-menu-act danger" id="wlMenuClear" type="button">Xoá lịch sử vòng</button>
@@ -1698,6 +1710,7 @@
                 const LS_BIT = 'vn168_bin_bitmode_v1';
                 const FB_COLLECTION = 'vn168';
                 const FB_DOC = 'data';
+                const FB_DOC_CFG = 'config';          // công thức 3 vòng dùng chung cho mọi máy
                 const firebaseConfig = {
                     apiKey: 'AIzaSyBJ4-Gp0VkojKvMTbKRsGZhqYgQnCTd5lQ',
                     authDomain: 'linhai-cdc41.firebaseapp.com',
@@ -2870,7 +2883,7 @@
                 function fbBoot() {
                     fbTries++;
                     const ok = fbInit();
-                    if (ok) { fbSubscribe(); if (getToken()) syncTokenToFirebase(); return; }
+                    if (ok) { fbSubscribe(); if (getToken()) syncTokenToFirebase(); try { wlPatBootSync(); } catch (e) {} return; }
                     if (fbTries < 10) setTimeout(fbBoot, Math.min(15000, 1500 * fbTries));
                 }
             
@@ -2919,11 +2932,30 @@
                 }
             
                 // Đẩy 2000 ô mới nhất lên Firebase để máy không có token cũng thấy đủ bảng
-                async function fbPublishBoard() {
+                async function fbPublishBoard(force) {
                     if (!fbDB) return false;
                     try {
                         const keys = Array.from(data.keys()).sort(function (a, b) { return issueGreater(a, b) ? 1 : -1; }).slice(-TOTAL_CELLS);
                         if (!keys.length) return false;
+                        // CHỐNG GHI ĐÈ: máy chỉ có vài kỳ (vd 203 kỳ seed/lọc) không được đẩy đè 2000 kỳ trên mây.
+                        // Trừ khi bấm "Nạp dữ liệu" (kbForce) hoặc gọi force = true.
+                        const forceOk = force === true || !!window.__kbForce;
+                        if (!forceOk) {
+                            try {
+                                const cur = await fbDB.collection(FB_COLLECTION).doc(FB_DOC).get();
+                                const cd = (cur && cur.exists) ? (cur.data() || {}) : null;
+                                const remoteCells = cd ? ((cd.board && Array.isArray(cd.board.cells)) ? cd.board.cells : (Array.isArray(cd.cells) ? cd.cells : [])) : [];
+                                const rLast = cd ? String((cd.board && cd.board.lastIssue) || (remoteCells.length ? (remoteCells[remoteCells.length - 1] || {}).f : '') || '') : '';
+                                if (remoteCells.length > keys.length + 20) {
+                                    fbSet('OK', 'giữ ' + remoteCells.length + ' kỳ trên mây (máy này chỉ có ' + keys.length + ' kỳ)');
+                                    return false;
+                                }
+                                if (rLast && !issueNewer(rLast)) {          // mây đã mới hơn hoặc bằng → không cần đẩy
+                                    fbSet('OK', 'mây đã mới hơn — không ghi đè');
+                                    return false;
+                                }
+                            } catch (e) { /* đọc lỗi thì cứ đẩy bình thường */ }
+                        }
                         const cellsOut = keys.map(function (k) {
                             const iss = String(k);
                             return { v: data.get(k), s: iss.padStart(3, '0').slice(-3), f: iss };
@@ -6225,7 +6257,7 @@
                 //  TÀI KHOẢN ẢO 1.000.000đ · LỚN/NHỎ (10·30·90·180·360) · KHUNG 5 Ô 3 VÒNG
                 //   · Chỉ là mô phỏng trên máy: không gọi API, không đặt cược thật.
                 //   · Kết quả mỗi kỳ lấy từ chính bảng số (ô 1 của hàng mới nhất):
-                //     5-9 = LỚN · 0-4 = NHỎ. LỚN/NHỎ ăn 1:1 (đặt 10k thắng +10k, thua -10k).
+                //     5-9 = LỚN · 0-4 = NHỎ. Đặt cược → TRỪ tiền ngay. THẮNG → chỉ cộng 98% tiền cược (đặt 10k: −10k rồi +9,8k). THUA → mất 100% cược.
                 //   · Khung 5 ô: ô1 = vòng 1 · ô2 = 0 · ô3 = vòng 2 · ô4 = 0 · ô5 = vòng 3.
                 //     Mỗi khi hàng 5 ô đầy (ô 5 có số) và một hàng trống mới được tạo ra:
                 //     chỉ QUAY 1 VÒNG, hai vòng còn lại giữ nguyên — lần lượt vòng 1 → 2 → 3 → 1 …
@@ -6321,7 +6353,7 @@
                         num.textContent = 'số ' + (h.num === '' || h.num == null ? '?' : h.num) + ' ·';
                         const res = document.createElement('span'); res.className = 'h-res';
                         res.setAttribute('data-r', h.result === 'win' ? 'win' : 'lose');
-                        res.textContent = (h.result === 'win' ? 'THẮNG +' : 'THUA −') + dmFmt(Math.abs(h.delta)) + 'đ';
+                        res.textContent = (h.result === 'win' ? 'THẮNG +98% = +' : 'THUA −') + dmFmt(Math.abs(h.delta)) + 'đ';
                         row.appendChild(k); row.appendChild(side); row.appendChild(stake); row.appendChild(num); row.appendChild(res);
                         frag.appendChild(row);
                     });
@@ -6481,8 +6513,15 @@
                     const side = dmPending.side;
                     const win = (side === 'B' && big) || (side === 'S' && !big);
                     const stake = Number(dmPending.stake) || 0;
-                    const delta = win ? Math.round(stake * DM_WIN_RATE) : -stake;
-                    dmBal = Math.max(0, dmBal + delta);
+                    // Tiền cược đã bị trừ lúc đặt:
+                    //  · THẮNG → CHỈ cộng 98% tiền cược vào số dư (không hoàn lại tiền cược)
+                    //    ví dụ đặt 10k: −10k lúc đặt, thắng +9,8k → ví còn 999.800đ
+                    //  · THUA  → mất luôn tiền cược đã trừ
+                    const profit = Math.round(stake * DM_WIN_RATE);       // 98% tiền cược
+                    const delta = win ? profit : -stake;                  // tiền vào/ra ví của lệnh này
+                    if (win) dmBal = dmBal + profit;                      // chỉ cộng 98%
+                    // mức cược SAU kết quả: thắng (ô nào cũng vậy) → về 10 · thua → lên mức kế
+                    const nxtPick = win ? 0 : Math.min(DM_LEVELS.length - 1, dmPick + 1);
                     const rec = {
                         issue: String(issue), side: side, stake: stake, delta: delta,
                         num: String(dg), result: win ? 'win' : 'lose', at: Date.now()
@@ -6493,21 +6532,30 @@
                     dmPending = null;
                     dmSave();
                     dmPaintBal(delta > 0 ? 'up' : 'down');
-                    dmDelta(delta, (win ? 'THẮNG ' : 'THUA ') + (delta > 0 ? '+' : '−') + dmFmt(Math.abs(delta)) + 'đ');
+                    // ô số mấy trên khung (1..5) — thắng ở ô nào cũng về mức 10
+                    const cellNo = (betCell != null && betCell >= 0) ? (Number(betCell) + 1) : 0;
+                    const cellTxt = cellNo ? ('ô ' + cellNo) : 'khung';
+                    dmDelta(win ? profit : -stake, win
+                        ? ('THẮNG ' + cellTxt + ' · +98% cược = +' + dmFmt(profit) + 'đ → về mức ' + DM_LEVELS[nxtPick])
+                        : ('THUA ' + cellTxt + ' · mất cược −' + dmFmt(stake) + 'đ → lên mức ' + DM_LEVELS[nxtPick]));
                     dmAfterResult(win);
                     try { dmHistPaint(); } catch (e) {}
                     try {
                         dmAutoEv.at = 0;
-                        dmAutoPaint((win ? '✔ THẮNG' : '✖ THUA') + ' kỳ …' + String(issue).slice(-4) + ' · '
+                        dmAutoPaint((win ? '✔ THẮNG' : '✖ THUA') + (cellNo ? (' ô ' + cellNo) : '') + ' · kỳ …' + String(issue).slice(-4) + ' · '
                             + (win ? '+' : '−') + dmFmt(Math.abs(delta)) + 'đ · '
-                            + (win ? 'giữ mức ' : 'lên mức ') + DM_LEVELS[dmPick] + (dmAuto ? ' · kỳ tới tự đặt tiếp' : ''),
+                            + (win ? 'về mức ' : 'lên mức ') + DM_LEVELS[nxtPick] + (dmAuto ? ' · kỳ tới tự đặt tiếp' : ''),
                             win ? 'ok' : 'err');
                     } catch (e) {}
                     dmMarkCell(String(issue), win ? 'win' : 'lose', betCell);
-                    dmModal(win ? 'win' : 'lose', win ? 'THẮNG ẢO' : 'THUA ẢO',
+                    dmModal(win ? 'win' : 'lose', win ? 'THẮNG ẢO +98%' : 'THUA ẢO −100%',
                         'Kỳ <b>…' + String(issue).slice(-6) + '</b> · ra số <b>' + dg + '</b> (' + (big ? 'LỚN' : 'NHỎ') + ')'
-                        + '<br>Bạn đặt <b>' + (side === 'B' ? 'LỚN' : 'NHỎ') + '</b> · <b>' + (delta > 0 ? '+' : '−')
-                        + dmFmt(Math.abs(delta)) + 'đ</b>'
+                        + '<br>Bạn đặt <b>' + (side === 'B' ? 'LỚN' : 'NHỎ') + '</b> · <b>' + dmFmt(stake) + 'đ</b>'
+                        + (win
+                            ? '<br>Cộng 98% tiền cược: <b>+' + dmFmt(profit) + 'đ</b>'
+                            : '<br>Mất tiền cược: <b>−' + dmFmt(stake) + 'đ</b>')
+                        + '<br>' + (cellNo ? ('Ô <b>' + cellNo + '</b> trên khung · ') : '')
+                        + (win ? ('về mức cược <b>' + DM_LEVELS[nxtPick] + '</b>') : ('lên mức cược <b>' + DM_LEVELS[nxtPick] + '</b>'))
                         + '<br>Số dư ảo: <b>' + dmFmt(dmBal) + 'đ</b>', 2000);
                     try { betBeep(win); } catch (e) {}
                 }
@@ -6549,11 +6597,15 @@
                     dmBusy = true;
                     const btn = $(side === 'big' ? 'dmBig' : 'dmSmall');
                     if (btn) btn.setAttribute('data-sending', '1');
+                    // TRỪ TIỀN NGAY khi đặt — thắng thì chỉ cộng lại 98% tiền cược
+                    dmBal = Math.max(0, dmBal - stake);
+                    dmPaintBal('down');
+                    dmDelta(-stake, '−' + dmFmt(stake) + 'đ · đã trừ tiền cược · còn ' + dmFmt(dmBal) + 'đ');
                     dmPending = { issue: issue, side: side === 'big' ? 'B' : 'S', stake: stake, own: 0, cell: wlNextCellIndex() };
                     dmSave();
                     dmRenderBtns();
                     try { wlBetPaint(); } catch (e) {}      // ô tương ứng trên khung 5 ô sáng lên ngay
-                    dmNote('✔ Đã đặt ẢO ' + (side === 'big' ? 'LỚN' : 'NHỎ') + ' · ' + dmFmt(stake) + 'đ · kỳ ' + issue
+                    dmNote('✔ Đã đặt ẢO ' + (side === 'big' ? 'LỚN' : 'NHỎ') + ' · −' + dmFmt(stake) + 'đ · kỳ ' + issue
                         + ' · còn ' + sec + 's — chờ số kỳ này.', 'ok');
                     if (byAuto) {
                         dmAutoEv.at = 0;
@@ -6561,8 +6613,9 @@
                             + String(issue).slice(-4) + ' · còn <b>' + sec + 's</b>', 'ok');
                     } else {
                         dmModal('bet', 'ĐÃ ĐẶT CƯỢC ẢO',
-                            'Cửa <b>' + (side === 'big' ? 'LỚN' : 'NHỎ') + '</b> · <b>' + dmFmt(stake) + 'đ</b>'
-                            + '<br>Kỳ <b>…' + String(issue).slice(-6) + '</b> · còn <b>' + sec + 's</b>', 2000);
+                            'Cửa <b>' + (side === 'big' ? 'LỚN' : 'NHỎ') + '</b> · trừ <b>−' + dmFmt(stake) + 'đ</b>'
+                            + '<br>Kỳ <b>…' + String(issue).slice(-6) + '</b> · còn <b>' + sec + 's</b>'
+                            + '<br>Số dư ảo: <b>' + dmFmt(dmBal) + 'đ</b>', 2000);
                     }
                     setTimeout(function () {
                         dmBusy = false;
@@ -6644,6 +6697,8 @@
                 let wlNextW = 1;                                // vòng sẽ quay cho hàng kế tiếp
                 let wlIssues = [];                              // lịch sử: kỳ · vòng · số
                 let wlRowKey = '';                              // hàng đang chơi (đang hiện trên khung)
+                let wlPatAt = 0;                                // lúc sửa công thức (để phân thắng bại khi đồng bộ mây)
+                let wlPatFromCloud = false;                     // lần gần nhất công thức được lấy từ mây
 
                 function wlNorm(txt) {
                     return String(txt == null ? '' : txt).replace(/[^01]/g, '').slice(0, 40);
@@ -6660,12 +6715,13 @@
                         if (o && o.lastW) wlLastW = Math.min(3, Math.max(1, Number(o.lastW)));
                         if (o && o.yRow) wlYellow = { row: String(o.yRow), w: Math.min(3, Math.max(1, Number(o.yW) || 0)) };
                         if (o && isFinite(o.nextW)) wlNextW = Math.min(3, Math.max(1, Number(o.nextW)));
+                        if (o && isFinite(o.patAt)) wlPatAt = Number(o.patAt) || 0;
                     } catch (e) {}
                 }
                 function wlSaveAll() {
                     try {
                         localStorage.setItem(WL_LS, JSON.stringify({
-                            pat: wlPat, lastRow: wlLastRow || '', lastW: wlLastW || 0, nextW: wlNextW,
+                            pat: wlPat, patAt: wlPatAt || 0, lastRow: wlLastRow || '', lastW: wlLastW || 0, nextW: wlNextW,
                             yRow: (wlYellow && wlYellow.row) || '', yW: (wlYellow && wlYellow.w) || 0
                         }));
                     } catch (e) {}
@@ -6849,6 +6905,11 @@
                                 [1, 2, 3].forEach(function (w) { const inp = $('wlPat' + w); if (inp) inp.value = wlPat[w] || ''; });
                                 const h = $('wlMenuHint');
                                 if (h) { h.setAttribute('data-kind', ''); h.textContent = 'Ô vàng = vòng đã có kết quả · ô phát sáng = vòng sắp có kết quả.'; }
+                                if (!($('wlPatSync') && $('wlPatSync').textContent)) {
+                                    wlPatPaint(wlPatAt
+                                        ? ('trên máy: lưu lúc ' + new Date(wlPatAt).toLocaleTimeString('vi-VN') + ' · ' + (wlPatFromCloud ? 'nhận từ Firebase' : 'chưa đẩy lên Firebase'))
+                                        : 'chưa có mốc đồng bộ — bấm ☁ để đẩy công thức lên Firebase', '');
+                                }
                             }
                         });
                     }
@@ -6867,16 +6928,26 @@
                             wlPat[w] = v;
                             wlPos[w] = 0;
                             wlVal[w] = v.charAt(0);
+                            wlPatAt = Date.now();
                             wlSavePat();
-                            wlPaint(wlGlowW());
-                            if (h) { h.setAttribute('data-kind', 'ok'); h.textContent = 'Đã lưu vòng ' + w + ' = ' + v + '.'; }
+                            wlPaint();
+                            wlPatPush(true);
+                            if (h) { h.setAttribute('data-kind', 'ok'); h.textContent = 'Đã lưu vòng ' + w + ' = ' + v + ' · đang đồng bộ lên Firebase…'; }
                         });
+                    });
+                    const patSyncBtn = $('wlPatSyncBtn');
+                    if (patSyncBtn) patSyncBtn.addEventListener('click', function () {
+                        wlPatAt = Date.now();
+                        wlSavePat();
+                        wlPatPush(true);
                     });
                     const reset = $('wlMenuReset');
                     if (reset) reset.addEventListener('click', function () {
                         wlPat = { 1: WL_DEF[1], 2: WL_DEF[2], 3: WL_DEF[3] };
                         wlPos = { 1: 0, 2: 0, 3: 0 };
+                        wlPatAt = Date.now();
                         wlSavePat();
+                        wlPatPush(true);
                         wlRandom();
                         [1, 2, 3].forEach(function (w) { const inp = $('wlPat' + w); if (inp) inp.value = wlPat[w]; });
                         wlSync();
@@ -6892,6 +6963,87 @@
                         const h = $('wlMenuHint');
                         if (h) { h.setAttribute('data-kind', 'ok'); h.textContent = 'Đã xoá lịch sử vòng.'; }
                     });
+                }
+
+
+                // ================= ĐỒNG BỘ CÔNG THỨC 3 VÒNG LÊN FIREBASE =================
+                // · Lưu ở document riêng  vn168/config  →  { pattern: {p1,p2,p3}, patternAt }
+                // · Máy nào sửa sau (patternAt lớn hơn) thì công thức đó thắng; máy khác tự nhận.
+                function wlPatPaint(st, kind) {
+                    const el = $('wlPatSync');
+                    if (!el) return;
+                    el.setAttribute('data-kind', kind || '');
+                    el.textContent = st || '';
+                }
+                function wlPatSame(a) {
+                    if (!a || typeof a !== 'object') return false;
+                    return wlNorm(a.p1) === wlPat[1] && wlNorm(a.p2) === wlPat[2] && wlNorm(a.p3) === wlPat[3];
+                }
+                function wlPatPush(manual) {
+                    if (!fbDB) {
+                        if (manual) wlPatPaint('☁ chưa nối Firebase — đã lưu trên máy này', 'err');
+                        return false;
+                    }
+                    const payload = {
+                        pattern: { p1: wlPat[1], p2: wlPat[2], p3: wlPat[3] },
+                        patternAt: wlPatAt || Date.now(),
+                        patternBy: (function () { try { return localStorage.getItem('vn168_dev') || ''; } catch (e) { return ''; } })()
+                    };
+                    if (manual) wlPatPaint('☁ đang gửi công thức…', '');
+                    try {
+                        fbDB.collection(FB_COLLECTION).doc(FB_DOC_CFG).set(payload, { merge: true }).then(function () {
+                            wlPatPaint('☁ đã đồng bộ công thức lên Firebase' + (manual ? '' : ' (tự động)'), 'ok');
+                            try { localStorage.setItem('vn168_pat_skip', '0'); } catch (e) {}
+                        }).catch(function (err) {
+                            wlPatPaint('☁ lỗi ghi: ' + String((err && (err.code || err.message)) || err).slice(0, 60), 'err');
+                        });
+                        return true;
+                    } catch (e) {
+                        if (manual) wlPatPaint('☁ lỗi ghi: ' + String((e && e.message) || e).slice(0, 60), 'err');
+                        return false;
+                    }
+                }
+                // nhận công thức từ mây: chỉ khi mây MỚI HƠN bản trên máy
+                function wlPatPull(mark) {
+                    if (!fbDB) return;
+                    try {
+                        fbDB.collection(FB_COLLECTION).doc(FB_DOC_CFG).get().then(function (snap) {
+                            if (!snap || !snap.exists) { wlPatPush(false); return; }   // mây chưa có → đẩy bản trên máy lên
+                            const d = snap.data() || {};
+                            const pat = d.pattern || {};
+                            const at = Number(d.patternAt || 0) || 0;
+                            const p1 = wlNorm(pat.p1), p2 = wlNorm(pat.p2), p3 = wlNorm(pat.p3);
+                            if (!p1 || !p2 || !p3) return;
+                            if (at <= (wlPatAt || 0)) {                       // mây cũ hơn / bằng → máy này giữ nguyên
+                                if (!wlPatSame(pat)) wlPatPush(true);
+                                else if (mark) wlPatPaint('☁ công thức đã khớp máy chủ', 'ok');
+                                return;
+                            }
+                            wlPat = { 1: p1, 2: p2, 3: p3 };
+                            wlPatAt = at;
+                            wlPatFromCloud = true;
+                            wlPos = { 1: 0, 2: 0, 3: 0 };
+                            [1, 2, 3].forEach(function (w) { wlVal[w] = wlPat[w].charAt(0); });
+                            wlSavePat();
+                            [1, 2, 3].forEach(function (w) { const inp = $('wlPat' + w); if (inp) inp.value = wlPat[w]; });
+                            try { wlRandom(); wlSync(); wlHistPaint(); } catch (e) {}
+                            wlPatPaint('☁ đã nhận công thức từ máy khác · ' + new Date(at).toLocaleTimeString('vi-VN'), 'ok');
+                        }).catch(function (err) {
+                            wlPatPaint('☁ không đọc được: ' + String((err && (err.code || err.message)) || err).slice(0, 60), 'err');
+                        });
+                    } catch (e) {}
+                }
+                // gọi 1 lần khi mở trang (sau khi Firebase nối được)
+                function wlPatBootSync() {
+                    let at = 0;
+                    try {
+                        const o = JSON.parse(localStorage.getItem(WL_LS) || 'null');
+                        at = Number((o && o.patAt) || 0) || 0;
+                        if (!at && o && o.pat) {                       // dữ liệu cũ chưa có mốc → coi là mốc 0, mây sẽ thắng
+                            wlPatAt = 0;
+                        }
+                    } catch (e) {}
+                    wlPatPull(false);
                 }
 
                 // ---- NÚT "CƯỢC THẬT" (khung thật đã thu gọn vào đây) ----
@@ -7049,7 +7201,10 @@
                     try { paint(true); } catch (e) {}
                     try { kbTouch(); } catch (e) {}
                     try { localStorage.setItem('vn168_import_at', String(kbAt)); } catch (e) {}
-                    try { fbPublishBoard(); } catch (e) {}
+                    // nạp tay (dán dữ liệu) thì LUÔN đẩy lên mây, không bị chặn chống ghi đè
+                    try { window.__kbForce = true; } catch (e) {}
+                    try { fbPublishBoard(true); } catch (e) {}
+                    try { setTimeout(function () { window.__kbForce = false; }, 4000); } catch (e) {}
                     try { kbPaint(); } catch (e) {}
                     try { wlTick(); } catch (e) {}
                     try { setStatus('Đã nạp ' + add + ' kỳ mới' + (upd ? ' · cập nhật ' + upd + ' kỳ' : '') + ' vào bảng.', 'ok'); } catch (e) {}
@@ -7194,6 +7349,6 @@
         <script>
             (function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a632aa826aec03d7',t:'MTc5NjEzNDEyOQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a632aa826aec03d7',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();
         </script>
-    <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a65b837bad2ec7b9',t:'MTc5NjU2MjQ0Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a65b837bad2ec7b9',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+    <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a65b837bad2ec7b9',t:'MTc5NjU2MjQ0Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a65b837bad2ec7b9',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a674ef17787eddc7',t:'MTc5NjgyODk5OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a674ef17787eddc7',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 
 </html>
