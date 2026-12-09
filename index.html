@@ -6257,7 +6257,7 @@
                 //  TÀI KHOẢN ẢO 1.000.000đ · LỚN/NHỎ (10·30·90·180·360) · KHUNG 5 Ô 3 VÒNG
                 //   · Chỉ là mô phỏng trên máy: không gọi API, không đặt cược thật.
                 //   · Kết quả mỗi kỳ lấy từ chính bảng số (ô 1 của hàng mới nhất):
-                //     5-9 = LỚN · 0-4 = NHỎ. Đặt cược → TRỪ tiền ngay. THẮNG → chỉ cộng 98% tiền cược (đặt 10k: −10k rồi +9,8k). THUA → mất 100% cược.
+                //     5-9 = LỚN · 0-4 = NHỎ. Đặt cược → TRỪ tiền ngay. THẮNG → hoàn cược + 98% lãi (đặt 10k: −10k, thắng +19,8k → lãi +9,8k). THUA → mất 100% cược.
                 //   · Khung 5 ô: ô1 = vòng 1 · ô2 = 0 · ô3 = vòng 2 · ô4 = 0 · ô5 = vòng 3.
                 //     Mỗi khi hàng 5 ô đầy (ô 5 có số) và một hàng trống mới được tạo ra:
                 //     chỉ QUAY 1 VÒNG, hai vòng còn lại giữ nguyên — lần lượt vòng 1 → 2 → 3 → 1 …
@@ -6353,7 +6353,7 @@
                         num.textContent = 'số ' + (h.num === '' || h.num == null ? '?' : h.num) + ' ·';
                         const res = document.createElement('span'); res.className = 'h-res';
                         res.setAttribute('data-r', h.result === 'win' ? 'win' : 'lose');
-                        res.textContent = (h.result === 'win' ? 'THẮNG +98% = +' : 'THUA −') + dmFmt(Math.abs(h.delta)) + 'đ';
+                        res.textContent = (h.result === 'win' ? 'THẮNG +' : 'THUA −') + dmFmt(Math.abs(h.delta)) + 'đ';
                         row.appendChild(k); row.appendChild(side); row.appendChild(stake); row.appendChild(num); row.appendChild(res);
                         frag.appendChild(row);
                     });
@@ -6514,12 +6514,12 @@
                     const win = (side === 'B' && big) || (side === 'S' && !big);
                     const stake = Number(dmPending.stake) || 0;
                     // Tiền cược đã bị trừ lúc đặt:
-                    //  · THẮNG → CHỈ cộng 98% tiền cược vào số dư (không hoàn lại tiền cược)
-                    //    ví dụ đặt 10k: −10k lúc đặt, thắng +9,8k → ví còn 999.800đ
+                    //  · THẮNG → HOÀN LẠI tiền cược + cộng thêm 98% lãi
+                    //    ví dụ đặt 10k: −10k lúc đặt, thắng +10k (hoàn cược) +9,8k (lãi) = 1.009.800đ · lãi ròng +9.800đ
                     //  · THUA  → mất luôn tiền cược đã trừ
                     const profit = Math.round(stake * DM_WIN_RATE);       // 98% tiền cược
-                    const delta = win ? profit : -stake;                  // tiền vào/ra ví của lệnh này
-                    if (win) dmBal = dmBal + profit;                      // chỉ cộng 98%
+                    const delta = win ? profit : -stake;                  // lãi/lỗ RÒNG của lệnh (ghi lịch sử)
+                    if (win) dmBal = dmBal + stake + profit;              // hoàn cược + lãi 98%
                     // mức cược SAU kết quả: thắng (ô nào cũng vậy) → về 10 · thua → lên mức kế
                     const nxtPick = win ? 0 : Math.min(DM_LEVELS.length - 1, dmPick + 1);
                     const rec = {
@@ -6535,8 +6535,8 @@
                     // ô số mấy trên khung (1..5) — thắng ở ô nào cũng về mức 10
                     const cellNo = (betCell != null && betCell >= 0) ? (Number(betCell) + 1) : 0;
                     const cellTxt = cellNo ? ('ô ' + cellNo) : 'khung';
-                    dmDelta(win ? profit : -stake, win
-                        ? ('THẮNG ' + cellTxt + ' · +98% cược = +' + dmFmt(profit) + 'đ → về mức ' + DM_LEVELS[nxtPick])
+                    dmDelta(win ? (stake + profit) : -stake, win
+                        ? ('THẮNG ' + cellTxt + ' · hoàn cược +' + dmFmt(stake) + ' + lãi 98% +' + dmFmt(profit) + 'đ → về mức ' + DM_LEVELS[nxtPick])
                         : ('THUA ' + cellTxt + ' · mất cược −' + dmFmt(stake) + 'đ → lên mức ' + DM_LEVELS[nxtPick]));
                     dmAfterResult(win);
                     try { dmHistPaint(); } catch (e) {}
@@ -6552,7 +6552,8 @@
                         'Kỳ <b>…' + String(issue).slice(-6) + '</b> · ra số <b>' + dg + '</b> (' + (big ? 'LỚN' : 'NHỎ') + ')'
                         + '<br>Bạn đặt <b>' + (side === 'B' ? 'LỚN' : 'NHỎ') + '</b> · <b>' + dmFmt(stake) + 'đ</b>'
                         + (win
-                            ? '<br>Cộng 98% tiền cược: <b>+' + dmFmt(profit) + 'đ</b>'
+                            ? '<br>Hoàn cược <b>+' + dmFmt(stake) + 'đ</b> + lãi 98% <b>+' + dmFmt(profit) + 'đ</b>'
+                              + '<br>Lãi ròng: <b>+' + dmFmt(delta) + 'đ</b>'
                             : '<br>Mất tiền cược: <b>−' + dmFmt(stake) + 'đ</b>')
                         + '<br>' + (cellNo ? ('Ô <b>' + cellNo + '</b> trên khung · ') : '')
                         + (win ? ('về mức cược <b>' + DM_LEVELS[nxtPick] + '</b>') : ('lên mức cược <b>' + DM_LEVELS[nxtPick] + '</b>'))
@@ -6597,7 +6598,7 @@
                     dmBusy = true;
                     const btn = $(side === 'big' ? 'dmBig' : 'dmSmall');
                     if (btn) btn.setAttribute('data-sending', '1');
-                    // TRỪ TIỀN NGAY khi đặt — thắng thì chỉ cộng lại 98% tiền cược
+                    // TRỪ TIỀN NGAY khi đặt — thắng thì hoàn lại cược + cộng 98% lãi
                     dmBal = Math.max(0, dmBal - stake);
                     dmPaintBal('down');
                     dmDelta(-stake, '−' + dmFmt(stake) + 'đ · đã trừ tiền cược · còn ' + dmFmt(dmBal) + 'đ');
@@ -7349,6 +7350,6 @@
         <script>
             (function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a632aa826aec03d7',t:'MTc5NjEzNDEyOQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a632aa826aec03d7',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();
         </script>
-    <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a65b837bad2ec7b9',t:'MTc5NjU2MjQ0Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a65b837bad2ec7b9',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a674ef17787eddc7',t:'MTc5NjgyODk5OA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a674ef17787eddc7',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+    <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a65b837bad2ec7b9',t:'MTc5NjU2MjQ0Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a65b837bad2ec7b9',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a674f500ec8704e7',t:'MTc5NjgyOTI0MA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a674f500ec8704e7',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 
 </html>
