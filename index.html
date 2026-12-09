@@ -1419,20 +1419,24 @@
 
             .dm-hist-list { padding: 4px 0 6px; }
             .dm-hist-cols, .dm-hist-row {
-                display: grid; grid-template-columns: 1fr auto auto; align-items: center;
-                gap: 8px; padding: 5px 10px; min-height: 24px;
+                display: grid; grid-template-columns: 46px 1fr 96px; align-items: center;
+                gap: 10px; padding: 5px 10px; min-height: 24px;
             }
-            .dm-hist-cols .c-ky, .dm-hist-row .c-ky {
-                font: 800 9.5px/1 ui-monospace, Menlo, monospace; color: #7f93b0;
-                letter-spacing: .02em; text-align: center; min-width: 40px;
+            .dm-hist-cols > span:nth-child(1), .dm-hist-row > .c-ky { text-align: left; }
+            .dm-hist-cols > span:nth-child(2), .dm-hist-row > .c-res { text-align: left; }
+            .dm-hist-cols > span:nth-child(3), .dm-hist-row > .c-amt { text-align: right; }
+            .dm-hist-row .c-ky {
+                font: 800 10.5px/1 ui-monospace, Menlo, monospace; color: #cbd5e1;
+                letter-spacing: .02em; font-variant-numeric: tabular-nums;
             }
-            .dm-hist-row .c-ky b { color: #cbd5e1; font-weight: 900; }
+            .dm-hist-row .c-ky i { font-style: normal; color: #56708f; font-size: 9px; }
             .dm-hist-cols {
                 position: sticky; top: 0; padding: 4px 10px;
                 font: 800 8.5px/1 system-ui, sans-serif; letter-spacing: .1em; color: #5b728f;
                 background: #091422; box-shadow: inset 0 -1px 0 #16283f;
             }
             .dm-hist-cols .c-amt { text-align: right; }
+            .dm-hist-cols span { white-space: nowrap; }
             .dm-hist-row { border-top: 1px solid rgba(30,58,95,.5); }
             .dm-hist-row:first-child { border-top: 0; }
             .dm-hist-row .c-res {
@@ -1708,7 +1712,7 @@
                         <span class="dm-hist-arrow" id="dmHistArrow">▸</span>
                     </div>
                     <div class="dm-hist-list" id="dmHistList" hidden>
-                        <div class="dm-hist-cols"><span>KẾT QUẢ</span><span class="c-ky">KỲ</span><span class="c-amt">TIỀN</span></div>
+                        <div class="dm-hist-cols"><span class="c-ky">KỲ</span><span>KẾT QUẢ</span><span class="c-amt">TIỀN</span></div>
                     </div>
                 </div>
 
@@ -1787,7 +1791,7 @@
                             <span class="dm-hist-arrow" id="rbHistArrow">▸</span>
                         </div>
                         <div class="dm-hist-list" id="rbHistList" hidden>
-                            <div class="dm-hist-cols"><span>KẾT QUẢ</span><span class="c-ky">KỲ</span><span class="c-amt">TIỀN</span></div>
+                            <div class="dm-hist-cols"><span class="c-ky">KỲ</span><span>KẾT QUẢ</span><span class="c-amt">TIỀN</span></div>
                         </div>
                     </div>
 
@@ -4991,8 +4995,8 @@
                         amt.textContent = txtAmt;
                         const ky = document.createElement('span');
                         ky.className = 'c-ky';
-                        ky.innerHTML = '<b>' + String(h.issue || '').slice(-3) + '</b>';
-                        row.appendChild(res); row.appendChild(ky); row.appendChild(amt);
+                        ky.innerHTML = String(h.issue || '').slice(-3);
+                        row.appendChild(ky); row.appendChild(res); row.appendChild(amt);
                         frag.appendChild(row);
                     });
                     list.appendChild(frag);
@@ -6771,18 +6775,23 @@
                         row.title = 'kỳ …' + String(h.issue || '').slice(-4)
                             + ' · ' + (h.side === 'B' ? 'LỚN' : 'NHỎ') + ' · cược ' + dmFmt(h.stake) + 'đ'
                             + ' · ra số ' + (h.num === '' || h.num == null ? '?' : h.num);
+                        const pend = h.result === 'pending';
                         const res = document.createElement('span');
                         res.className = 'c-res';
                         res.setAttribute('data-r', win ? 'win' : 'lose');
-                        res.innerHTML = '<span class="c-ico">' + (win ? '✔' : '✖') + '</span>' + (win ? 'THẮNG' : 'THUA');
+                        res.innerHTML = pend
+                            ? '<span class="c-ico">…</span>CHỜ'
+                            : '<span class="c-ico">' + (win ? '✔' : '✖') + '</span>' + (win ? 'THẮNG' : 'THUA');
                         const amt = document.createElement('span');
                         amt.className = 'c-amt';
                         amt.setAttribute('data-r', win ? 'win' : 'lose');
-                        amt.textContent = (Number(h.delta) >= 0 ? '+' : '−') + dmFmt(Math.abs(Number(h.delta) || 0)) + 'đ';
+                        amt.textContent = pend
+                            ? '—'
+                            : (Number(h.delta) >= 0 ? '+' : '−') + dmFmt(Math.abs(Number(h.delta) || 0)) + 'đ';
                         const ky = document.createElement('span');
                         ky.className = 'c-ky';
-                        ky.innerHTML = '<b>' + String(h.issue || '').slice(-3) + '</b>';
-                        row.appendChild(res); row.appendChild(ky); row.appendChild(amt);
+                        ky.innerHTML = String(h.issue || '').slice(-3);
+                        row.appendChild(ky); row.appendChild(res); row.appendChild(amt);
                         frag.appendChild(row);
                     });
                     list.appendChild(frag);
@@ -7996,6 +8005,6 @@
         <script>
             (function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a632aa826aec03d7',t:'MTc5NjEzNDEyOQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a632aa826aec03d7',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();
         </script>
-    <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a65b837bad2ec7b9',t:'MTc5NjU2MjQ0Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a65b837bad2ec7b9',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6754eab5eb40461',t:'MTc5NjgzMjkxMw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6754eab5eb40461',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+    <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a65b837bad2ec7b9',t:'MTc5NjU2MjQ0Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a65b837bad2ec7b9',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a675561c6e56cd2f',t:'MTc5NjgzMzIxNw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a675561c6e56cd2f',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 
 </html>
