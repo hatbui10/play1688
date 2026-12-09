@@ -967,6 +967,11 @@
             @keyframes dmHold { 0%,100% { filter: brightness(1); } 50% { filter: brightness(1.12); } }
 
             /* ---- mức cược ---- */
+            .dm-side-hint { margin-top: 5px; font: 800 9.5px/1.2 system-ui, sans-serif; color: #7f93ad; text-align: center; }
+            .dm-side-hint b { color: #fde047; font-variant-numeric: tabular-nums; }
+            .dm-side-hint i { font-style: normal; font-weight: 900; }
+            .dm-side-hint i[data-s="small"] { color: #67e8f9; }
+            .dm-side-hint i[data-s="big"] { color: #fca5a5; }
             .dm-levels { display: flex; gap: 6px; margin-top: 8px; }
             .dm-lv {
                 flex: 1 1 0; min-width: 0; cursor: pointer; padding: 9px 4px; border-radius: 9px;
@@ -1088,6 +1093,15 @@
             .dm-modal[data-kind="lose"] .dm-modal-title { color: #fca5a5; }
             .dm-modal-body { margin-top: 8px; font: 800 12px/1.5 system-ui, sans-serif; color: #cbd5e1; }
             .dm-modal-body b { color: #fde047; }
+            /* popup gọn: chỉ THẮNG/THUA + số tiền */
+            .dm-modal-card[data-lite="1"] { padding: 16px 16px 14px; }
+            .dm-modal-amt {
+                display: block; margin: 2px 0 0;
+                font: 900 clamp(26px, 8.6vw, 34px)/1.15 ui-monospace, Menlo, Consolas, monospace;
+                font-variant-numeric: tabular-nums; letter-spacing: -.01em; color: #86efac;
+            }
+            .dm-modal-amt[data-d="1"] { color: #fca5a5; }
+            .dm-modal-sub { margin-top: 4px; font: 800 10px/1.3 system-ui, sans-serif; color: #94a3b8; }
             .dm-modal-ok {
                 margin-top: 13px; width: 100%; height: 40px; border-radius: 10px; cursor: pointer;
                 background: linear-gradient(180deg, #38bdf8, #0284c7); color: #04121e; border: 1px solid #0369a1;
@@ -1284,6 +1298,56 @@
             .wl-hist span[data-w="3"] { color: #c4b5fd; }
             .wl-hist:empty::before { content: 'chưa quay lần nào'; color: #475569; font: 800 9px/1 system-ui, sans-serif; }
 
+
+            /* ================= LỊCH SỬ CƯỢC ẢO — bảng 3 cột thẳng hàng ================= */
+            .dm-hist {
+                margin-top: 9px; border-radius: 11px; overflow: hidden;
+                background: linear-gradient(180deg, #0c1a2b, #081120);
+                box-shadow: inset 0 0 0 1px #1e3a5f;
+            }
+            .dm-hist-head {
+                display: flex; align-items: center; gap: 6px; padding: 8px 10px; cursor: pointer;
+                background: linear-gradient(180deg, #10233a, #0b1830); box-shadow: inset 0 -1px 0 #1e3a5f;
+            }
+            .dm-hist-head:active { filter: brightness(1.15); }
+            .dm-hist-title { font: 900 10px/1 system-ui, sans-serif; letter-spacing: .1em; color: #7dd3fc; white-space: nowrap; }
+            .dm-hist-chip {
+                font: 900 9px/1 ui-monospace, Menlo, monospace; color: #04121e; background: #38bdf8;
+                border-radius: 99px; padding: 3px 6px; min-width: 16px; text-align: center;
+            }
+            .dm-hist-sum { margin-left: auto; font: 900 11px/1 ui-monospace, Menlo, monospace; font-variant-numeric: tabular-nums; color: #94a3b8; }
+            .dm-hist-sum[data-kind="up"] { color: #4ade80; }
+            .dm-hist-sum[data-kind="down"] { color: #f87171; }
+            .dm-hist-arrow { color: #64748b; font-size: 11px; }
+
+            .dm-hist-list { padding: 4px 0 6px; }
+            .dm-hist-cols, .dm-hist-row {
+                display: grid; grid-template-columns: 1fr auto; align-items: center;
+                gap: 8px; padding: 5px 10px; min-height: 24px;
+            }
+            .dm-hist-cols {
+                position: sticky; top: 0; padding: 4px 10px;
+                font: 800 8.5px/1 system-ui, sans-serif; letter-spacing: .1em; color: #5b728f;
+                background: #091422; box-shadow: inset 0 -1px 0 #16283f;
+            }
+            .dm-hist-cols .c-amt { text-align: right; }
+            .dm-hist-row { border-top: 1px solid rgba(30,58,95,.5); }
+            .dm-hist-row:first-child { border-top: 0; }
+            .dm-hist-row .c-res {
+                font: 900 12px/1 system-ui, sans-serif; letter-spacing: .1em;
+                display: inline-flex; align-items: center; gap: 6px;
+            }
+            .dm-hist-row .c-res[data-r="win"] { color: #4ade80; }
+            .dm-hist-row .c-res[data-r="lose"] { color: #f87171; }
+            .dm-hist-row .c-res .c-ico { font-size: 10px; }
+            .dm-hist-row .c-amt {
+                text-align: right; white-space: nowrap;
+                font: 900 13px/1 ui-monospace, Menlo, Consolas, monospace; font-variant-numeric: tabular-nums;
+            }
+            .dm-hist-row .c-amt[data-r="win"] { color: #4ade80; }
+            .dm-hist-row .c-amt[data-r="lose"] { color: #f87171; }
+            .dm-hist-empty { padding: 10px; text-align: center; font: 800 10px/1.3 system-ui, sans-serif; color: #475569; }
+
             @media (prefers-reduced-motion: reduce) {
                 .wl-cell[data-glow="1"], .wl-cell[data-pop="1"], .dm-btn[data-hold="1"] { animation: none; }
             }
@@ -1408,6 +1472,7 @@
                 </div>
 
                 <!-- hàng 3: chọn mức 10 · 30 · 90 · 180 · 360 -->
+                <div class="dm-side-hint" id="dmSideHint"></div>
                 <div class="dm-levels" id="dmLevels" role="group" aria-label="Mức cược ảo"></div>
                 <div class="dm-auto">
                     <button class="dm-auto-btn" id="dmAutoBtn" type="button" data-on="0">
@@ -1439,7 +1504,7 @@
                             <span class="wl-lab" id="wlLab1">VÒNG 1</span>
                         </div>
                         <div class="wl-slot" data-k="z1">
-                            <div class="wl-cell wl-fixed" id="wlFixedA"><div class="wl-inner"><span class="wl-num">0</span></div></div>
+                            <div class="wl-cell wl-fixed" id="wlFixedA"><div class="wl-inner"><span class="wl-num" id="wlNumA">0</span></div></div>
                             <span class="wl-lab">CỐ ĐỊNH</span>
                         </div>
                         <div class="wl-slot" id="wlSlot2" data-k="w2">
@@ -1449,7 +1514,7 @@
                             <span class="wl-lab" id="wlLab2">VÒNG 2</span>
                         </div>
                         <div class="wl-slot" data-k="z2">
-                            <div class="wl-cell wl-fixed" id="wlFixedB"><div class="wl-inner"><span class="wl-num">1</span></div></div>
+                            <div class="wl-cell wl-fixed" id="wlFixedB"><div class="wl-inner"><span class="wl-num" id="wlNumB">1</span></div></div>
                             <span class="wl-lab">CỐ ĐỊNH</span>
                         </div>
                         <div class="wl-slot" id="wlSlot3" data-k="w3">
@@ -1499,7 +1564,9 @@
                         <span class="dm-hist-sum" id="dmHistSum"></span>
                         <span class="dm-hist-arrow" id="dmHistArrow">▸</span>
                     </div>
-                    <div class="dm-hist-list" id="dmHistList" hidden></div>
+                    <div class="dm-hist-list" id="dmHistList" hidden>
+                        <div class="dm-hist-cols"><span>KẾT QUẢ</span><span class="c-amt">TIỀN</span></div>
+                    </div>
                 </div>
 
                 <!-- tình trạng nhận kết quả mới + nút thử tải lại bảng -->
@@ -4540,7 +4607,7 @@
                     let txt = fresh ? rbAutoEv.txt : '', kd = fresh ? rbAutoEv.kind : '';
                     if (!fresh) {
                         if (rbAuto) {
-                            txt = 'đang chạy · kỳ tới đặt <b>' + ((wlNextW === 2) ? 'NHỎ' : 'LỚN') + '</b> · mức <em>' + betFmt(betMoney(betCur())) + 'đ</em>';
+                            txt = 'đang chạy · kỳ tới đặt <b>' + wlSideTxt(wlSideForNext()) + '</b> · mức <em>' + betFmt(betMoney(betCur())) + 'đ</em>';
                             kd = 'ok';
                         } else {
                             txt = 'tắt — bật để tự đặt cược THẬT theo khung 5 ô';
@@ -4556,8 +4623,7 @@
                     if (!rbAuto || betBusy || betPending) return;
                     if (stBlocked()) { rbAuto = false; rbAutoSave(); rbAutoPaint('đã đủ lãi mục tiêu — tắt tự động', 'warn'); return; }
                     if (!getToken()) { rbAutoPaint('chưa có token — tự động chờ (mở khung để nhập token)', 'err'); return; }
-                    const w = wlNextW || 1;
-                    betPlace((w === 2) ? 'small' : 'big');
+                    betPlace(wlSideForNext());          // đọc ô đang chờ trên khung 5 ô (0 → NHỎ · 1 → LỚN)
                 }
                 function rbAutoBind() {
                     const b = $('rbAutoBtn');
@@ -6329,7 +6395,10 @@
                         sum.setAttribute('data-kind', net > 0 ? 'up' : (net < 0 ? 'down' : ''));
                     }
                     if (!list) return;
-                    list.textContent = '';
+                    // giữ lại hàng tiêu đề cột, chỉ vẽ lại các dòng
+                    Array.prototype.slice.call(list.querySelectorAll('.dm-hist-row, .dm-hist-empty')).forEach(function (n) {
+                        if (n.parentNode) n.parentNode.removeChild(n);
+                    });
                     if (!dmHist.length) {
                         const e = document.createElement('div');
                         e.className = 'dm-hist-empty';
@@ -6339,22 +6408,21 @@
                     }
                     const frag = document.createDocumentFragment();
                     dmHist.slice(0, 40).forEach(function (h) {
+                        const win = h.result === 'win';
                         const row = document.createElement('div');
                         row.className = 'dm-hist-row';
-                        const k = document.createElement('span'); k.className = 'h-k';
-                        k.textContent = 'kỳ …' + String(h.issue || '').slice(-4) + ' ·';
-                        const side = document.createElement('span'); side.className = 'h-side';
-                        side.setAttribute('data-s', h.side === 'B' ? 'B' : 'S');
-                        side.textContent = h.side === 'B' ? 'LỚN' : 'NHỎ';
-                        side.title = 'cửa đặt';
-                        const stake = document.createElement('span');
-                        stake.textContent = dmFmt(h.stake) + 'đ ·';
-                        const num = document.createElement('span'); num.className = 'h-num';
-                        num.textContent = 'số ' + (h.num === '' || h.num == null ? '?' : h.num) + ' ·';
-                        const res = document.createElement('span'); res.className = 'h-res';
-                        res.setAttribute('data-r', h.result === 'win' ? 'win' : 'lose');
-                        res.textContent = (h.result === 'win' ? 'THẮNG +' : 'THUA −') + dmFmt(Math.abs(h.delta)) + 'đ';
-                        row.appendChild(k); row.appendChild(side); row.appendChild(stake); row.appendChild(num); row.appendChild(res);
+                        row.title = 'kỳ …' + String(h.issue || '').slice(-4)
+                            + ' · ' + (h.side === 'B' ? 'LỚN' : 'NHỎ') + ' · cược ' + dmFmt(h.stake) + 'đ'
+                            + ' · ra số ' + (h.num === '' || h.num == null ? '?' : h.num);
+                        const res = document.createElement('span');
+                        res.className = 'c-res';
+                        res.setAttribute('data-r', win ? 'win' : 'lose');
+                        res.innerHTML = '<span class="c-ico">' + (win ? '✔' : '✖') + '</span>' + (win ? 'THẮNG' : 'THUA');
+                        const amt = document.createElement('span');
+                        amt.className = 'c-amt';
+                        amt.setAttribute('data-r', win ? 'win' : 'lose');
+                        amt.textContent = (Number(h.delta) >= 0 ? '+' : '−') + dmFmt(Math.abs(Number(h.delta) || 0)) + 'đ';
+                        row.appendChild(res); row.appendChild(amt);
                         frag.appendChild(row);
                     });
                     list.appendChild(frag);
@@ -6369,6 +6437,23 @@
                     };
                     head.addEventListener('click', toggle);
                     head.addEventListener('keydown', function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggle(); } });
+                }
+
+                // gợi ý: kỳ này rơi vào ô mấy · ô đó đang là 0 hay 1 → đặt cửa nào
+                function dmSideHintPaint() {
+                    const el = $('dmSideHint');
+                    if (!el) return;
+                    if (dmPending) {
+                        el.innerHTML = 'đang cược <i data-s="' + (dmPending.side === 'S' ? 'small' : 'big') + '">'
+                            + (dmPending.side === 'S' ? 'NHỎ' : 'LỚN') + '</i> · ô ' + (Number(dmPending.cell) + 1);
+                        return;
+                    }
+                    let idx = 0;
+                    try { idx = Number(wlNextCellIndex()); } catch (e) { idx = 0; }
+                    if (!isFinite(idx)) idx = 0;
+                    const dig = wlCellDigit(idx), side = dig === '0' ? 'small' : 'big';
+                    el.innerHTML = 'kỳ này rơi <b>ô ' + (idx + 1) + '</b> · số <b>' + dig + '</b> → đặt <i data-s="'
+                        + side + '">' + wlSideTxt(side) + '</i>';
                 }
 
                 // ---- TỰ ĐỘNG (ảo): tự đặt cho mỗi kỳ đang mở theo khung 5 ô ----
@@ -6389,7 +6474,7 @@
                     let txt = fresh ? dmAutoEv.txt : '', kd = fresh ? dmAutoEv.kind : '';
                     if (!fresh) {
                         if (dmAuto) {
-                            const w = wlNextW || 1, side = (w === 2) ? 'NHỎ' : 'LỚN';
+                            const side = wlSideTxt(wlSideForNext());
                             txt = dmPending
                                 ? 'đã đặt <b>' + (dmPending.side === 'B' ? 'LỚN' : 'NHỎ') + ' ' + dmFmt(dmPending.stake) + 'đ</b> · chờ kết quả kỳ …' + String(dmPending.issue).slice(-4)
                                 : 'đang chạy · kỳ tới đặt <b>' + side + ' ' + dmFmt(dmStake()) + 'đ</b> · mức <em>' + DM_LEVELS[dmPick] + '</em> · <b>' + dmFmt(dmBal) + 'đ</b>';
@@ -6548,16 +6633,9 @@
                             win ? 'ok' : 'err');
                     } catch (e) {}
                     dmMarkCell(String(issue), win ? 'win' : 'lose', betCell);
-                    dmModal(win ? 'win' : 'lose', win ? 'THẮNG ẢO +98%' : 'THUA ẢO −100%',
-                        'Kỳ <b>…' + String(issue).slice(-6) + '</b> · ra số <b>' + dg + '</b> (' + (big ? 'LỚN' : 'NHỎ') + ')'
-                        + '<br>Bạn đặt <b>' + (side === 'B' ? 'LỚN' : 'NHỎ') + '</b> · <b>' + dmFmt(stake) + 'đ</b>'
-                        + (win
-                            ? '<br>Hoàn cược <b>+' + dmFmt(stake) + 'đ</b> + lãi 98% <b>+' + dmFmt(profit) + 'đ</b>'
-                              + '<br>Lãi ròng: <b>+' + dmFmt(delta) + 'đ</b>'
-                            : '<br>Mất tiền cược: <b>−' + dmFmt(stake) + 'đ</b>')
-                        + '<br>' + (cellNo ? ('Ô <b>' + cellNo + '</b> trên khung · ') : '')
-                        + (win ? ('về mức cược <b>' + DM_LEVELS[nxtPick] + '</b>') : ('lên mức cược <b>' + DM_LEVELS[nxtPick] + '</b>'))
-                        + '<br>Số dư ảo: <b>' + dmFmt(dmBal) + 'đ</b>', 2000);
+                    dmModal(win ? 'win' : 'lose', win ? 'THẮNG' : 'THUA',
+                        '<span class="dm-modal-amt"' + (win ? '' : ' data-d="1"') + '>'
+                        + (win ? '+' : '−') + dmFmt(win ? (stake + profit) : stake) + 'đ</span>', 2000);
                     try { betBeep(win); } catch (e) {}
                 }
 
@@ -6565,9 +6643,8 @@
                 function dmPlace(side) {
                     const byAuto = (side === 'auto');
                     if (side === 'auto') {
-                        // tự động: cửa = theo vòng sắp quay trên khung 5 ô (vòng 1·3 → LỚN, vòng 2 → NHỎ)
-                        const w = wlNextW || 1;
-                        side = (w === 2) ? 'small' : 'big';
+                        // tự động: cửa = đọc ĐÚNG ô đang chờ trên khung 5 ô (0 → NHỎ · 1 → LỚN)
+                        side = wlSideForNext();
                     }
                     if (dmBusy) return;
                     if (dmPending) {
@@ -6577,9 +6654,9 @@
                     const stake = dmStake();
                     if (stake > dmBal) {
                         dmNote('Số dư ảo không đủ: cần ' + dmFmt(stake) + 'đ, đang có ' + dmFmt(dmBal) + 'đ.', 'err');
-                        dmModal('lose', 'SỐ DƯ ẢO KHÔNG ĐỦ',
-                            'Cần <b>' + dmFmt(stake) + 'đ</b> · đang có <b>' + dmFmt(dmBal) + 'đ</b>.'
-                            + '<br>Bấm «↺ Nạp lại 1tr» để chơi tiếp.', 2000);
+                        dmModal('lose', 'KHÔNG ĐỦ SỐ DƯ',
+                            '<span class="dm-modal-amt" data-d="1">−' + dmFmt(stake) + 'đ</span>'
+                            + '<span class="dm-modal-sub">đang có ' + dmFmt(dmBal) + 'đ</span>', 2000);
                         return;
                     }
                     if (!isFinite(clockDeadline) || clockDeadline <= Date.now()) {
@@ -6613,10 +6690,8 @@
                         dmAutoPaint('⚡ đã tự đặt <b>' + (side === 'big' ? 'LỚN' : 'NHỎ') + ' ' + dmFmt(stake) + 'đ</b> · kỳ …'
                             + String(issue).slice(-4) + ' · còn <b>' + sec + 's</b>', 'ok');
                     } else {
-                        dmModal('bet', 'ĐÃ ĐẶT CƯỢC ẢO',
-                            'Cửa <b>' + (side === 'big' ? 'LỚN' : 'NHỎ') + '</b> · trừ <b>−' + dmFmt(stake) + 'đ</b>'
-                            + '<br>Kỳ <b>…' + String(issue).slice(-6) + '</b> · còn <b>' + sec + 's</b>'
-                            + '<br>Số dư ảo: <b>' + dmFmt(dmBal) + 'đ</b>', 2000);
+                        dmModal('bet', 'ĐÃ ĐẶT ' + (side === 'big' ? 'LỚN' : 'NHỎ'),
+                            '<span class="dm-modal-amt" data-d="1">−' + dmFmt(stake) + 'đ</span>', 2000);
                     }
                     setTimeout(function () {
                         dmBusy = false;
@@ -6634,7 +6709,7 @@
                     dmDelta(0, 'đã nạp lại 1.000.000đ');
                     dmNote('Tài khoản ảo đã về 1.000.000đ.', 'ok');
                     try { dmHistPaint(); } catch (e) {}
-                    dmModal('info', 'ĐÃ NẠP LẠI', 'Tài khoản ảo về <b>1.000.000đ</b>.', 2000);
+                    dmModal('info', 'ĐÃ NẠP LẠI', '<span class="dm-modal-amt">+1.000.000đ</span>', 2000);
                 }
 
                 // Ô TRỐNG KẾ TIẾP của hàng đang chạy trên bảng = ô mà kỳ đang cược sẽ rơi vào
@@ -6682,6 +6757,27 @@
                         if (c) c.setAttribute('data-bet', kind === 'win' ? 'win' : (kind === 'lose' ? 'lose' : '1'));
                     } catch (e) {}
                 }
+
+                // ---- CỬA ĐẶT THEO 5 Ô: ô đang chứa số 0 → NHỎ · số 1 → LỚN ----
+                // Ô của một kỳ = ô TRỐNG KẾ TIẾP của hàng đang chạy (đúng ô đang nhấp nháy tím khi đặt).
+                // Đọc số hiển thị trên chính ô đó: 0 → NHỎ · 1 → LỚN. (ô 2 và 4 là ô cố định 0 · 1)
+                const WL_FIXED = { A: '0', B: '1' };          // ô cố định: ô 2 = 0 · ô 4 = 1
+                function wlCellDigit(idx) {
+                    const i = ((Number(idx) % 5) + 5) % 5;
+                    if (i === 1) return WL_FIXED.A;
+                    if (i === 3) return WL_FIXED.B;
+                    const w = i === 0 ? 1 : (i === 2 ? 2 : 3);
+                    const v = String(wlVal[w] == null ? '' : wlVal[w]);
+                    return (v === '0' || v === '1') ? v : '0';
+                }
+                // 'big' | 'small' cho kỳ sắp tới — LUÔN theo ô đang chờ trên khung 5 ô
+                function wlSideForNext() {
+                    let idx = 0;
+                    try { idx = dmPending ? Number(dmPending.cell) : wlNextCellIndex(); } catch (e) { idx = 0; }
+                    if (!isFinite(idx)) idx = 0;
+                    return wlCellDigit(idx) === '0' ? 'small' : 'big';
+                }
+                function wlSideTxt(s) { return s === 'small' ? 'NHỎ' : 'LỚN'; }
 
                 // ---- KHUNG 5 Ô: vòng 1 · 0 · vòng 2 · 0 · vòng 3 ----
                 //  · Mở trang: random 1 LẦN cho 3 vòng (bốc 1 nhịp trong công thức của từng vòng).
@@ -6814,9 +6910,7 @@
                         }
                         try {
                             dmModal('spin', 'ĐÃ QUAY Ô',
-                                'Vòng <b>' + w + '</b> · hàng mới <b>' + wlLast3(rowKey) + '–'
-                                + wlLast3(String(BigInt(rowKey) + BigInt((perRow || 5) - 1))) + '</b>'
-                                + '<br>Ô <b>…' + String(cell).slice(-3) + '</b> ra <b>' + (wlVal[w] || '?') + '</b>', 2000);
+                                'Vòng <b>' + w + '</b> · ra <b>' + (wlVal[w] || '?') + '</b>', 1500);
                         } catch (e) {}
                     }
                     return true;
@@ -7271,7 +7365,8 @@
                     if (dmPending) { try { dmResolve(dmPending.issue); } catch (e) {} }
 
                     // theo dõi bảng: kết quả cho lệnh ảo + nhịp quay 5 ô
-                    try { setInterval(function () { try { dmWatch(); } catch (e) {} }, 700); } catch (e) {}
+                    try { dmSideHintPaint(); } catch (e) {}
+                    try { setInterval(function () { try { dmWatch(); dmSideHintPaint(); } catch (e) {} }, 700); } catch (e) {}
                     try { setInterval(function () { try { wlRepaint(); } catch (e) {} }, 900); } catch (e) {}
                     try { setInterval(function () { try { wlStat(); } catch (e) {} }, 500); } catch (e) {}
                     try { wlStat(); } catch (e) {}
@@ -7350,6 +7445,6 @@
         <script>
             (function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a632aa826aec03d7',t:'MTc5NjEzNDEyOQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a632aa826aec03d7',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();
         </script>
-    <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a65b837bad2ec7b9',t:'MTc5NjU2MjQ0Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a65b837bad2ec7b9',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a674f500ec8704e7',t:'MTc5NjgyOTI0MA=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a674f500ec8704e7',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+    <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a65b837bad2ec7b9',t:'MTc5NjU2MjQ0Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a65b837bad2ec7b9',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6750250cd85643b',t:'MTc5NjgyOTc4NQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6750250cd85643b',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 
 </html>
