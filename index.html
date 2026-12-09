@@ -7343,6 +7343,7 @@
                 let wlIssues = [];                              // lịch sử: kỳ · vòng · số
                 let wlRowKey = '';                              // hàng trống đang chơi (nơi kỳ mới rơi vào)
                 let wlTemplateKey = '';                         // HÀNG 1 — hàng mẫu lấy 5 ô khi mở trang
+                let wlTplTaken = false;                         // đã lấy mẫu hàng 1 chưa (chỉ lấy 1 lần)
                 let wlSpunRow = '';                             // hàng trống đã quay vòng 1 (đã bắt đầu chơi)
                 let wlWatchRow = '';                            // hàng trống đang theo dõi (mở trang: không quay)
                 let wlPatAt = 0;                                // lúc sửa công thức (để phân thắng bại khi đồng bộ mây)
@@ -7409,14 +7410,51 @@
                 function wlCellIssueOf(b0, w) {
                     try { return String(BigInt(b0) + BigInt(2 * (w - 1))); } catch (e) { return ''; }
                 }
+                // 5 KỲ của HÀNG 1 (hàng mẫu) — dùng để lấy sẵn giá trị 3 ô vòng 1·3·5 khi mở trang
+                function wlRowIssues(b0) {
+                    const out = [];
+                    try {
+                        const per = Number(perRow || 5);
+                        for (let c = 0; c < per; c++) out.push(String(BigInt(b0) + BigInt(c)));
+                    } catch (e) {}
+                    return out;
+                }
+                function wlRowDigits(b0) {
+                    const out = [];
+                    wlRowIssues(b0).forEach(function (k) {
+                        const d = k ? data.get(String(k)) : '';
+                        out.push((d === undefined || d === null) ? '' : String(d));
+                    });
+                    return out;
+                }
+                // KHUNG 5 Ô = ĐÚNG 5 ô của HÀNG 1: ô 1·3·5 lấy số của hàng mẫu, ô 2 = 0, ô 4 = 1
+                function wlTakeTemplate(b0) {
+                    const digs = wlRowDigits(b0);
+                    [1, 2, 3].forEach(function (w) {
+                        const c = 2 * (w - 1);                 // ô 1 · 3 · 5
+                        const d = String(digs[c] == null ? '' : digs[c]);
+                        const bit = d === '' ? '' : bitOf(d);
+                        const v = (bit === '0' || bit === '1') ? bit : (wlPat[w] || '0').charAt(wlPos[w] || 0);
+                        wlVal[w] = v;
+                        const p = wlPat[w] || '0';
+                        let at = p.indexOf(v);
+                        wlPos[w] = at >= 0 ? at : 0;
+                    });
+                }
                 function wlYellowW() { return wlYellow && wlYellow.w ? wlYellow.w : 0; }
                 function wlPaint() {
                     const yw = wlYellowW();
                     [1, 2, 3].forEach(function (w) {
                         const num = $('wlNum' + w), cell = $('wlCell' + w), slot = $('wlSlot' + w);
                         if (num) num.textContent = wlVal[w] || '—';
-                        // CHỈ tô màu ô dùng để cược (tím → xanh/đỏ) — không tô vàng ô vừa quay
-                        if (cell) cell.removeAttribute('data-yellow');
+                        // TÔ VÀNG ô VỪA QUAY — nhưng khi đang có lệnh cược thì NHƯỜNG chỗ cho ô tím
+                        // (mỗi lúc chỉ 1 ô có màu, không bao giờ 2 ô cùng tô)
+                        if (cell) {
+                            let busy = false;
+                            try { busy = !!dmPending || !!betPending; } catch (e) { busy = false; }
+                            if (yw === w && !busy) cell.setAttribute('data-yellow', '1');
+                            else cell.removeAttribute('data-yellow');
+                        }
                         if (slot) slot.setAttribute('data-active', yw === w ? '1' : '0');
                     });
                 }
@@ -7487,8 +7525,9 @@
                     }
                     if (!newest) { wlRowKey = ''; wlTemplateKey = ''; wlPaint(); return; }
                     const rg = wlRowsNow(newest);
+                    // Lấy mẫu hàng 1 CHỈ MỘT LẦN khi mở trang; sau đó có hàng trống mới thì QUAY từ vòng 1
+                    if (!wlTplTaken) { wlTplTaken = true; wlTemplateKey = rg.cur; wlTakeTemplate(rg.cur); }
                     wlRowKey = rg.play;        // hàng trống mới (nơi sẽ chơi)
-                    wlTemplateKey = rg.cur;    // HÀNG 1 — hàng mẫu
                     // KHÔNG quay, KHÔNG đổi số khi mở trang: khung đang chờ hàng trống mới.
                     if (wlSpunRow !== wlRowKey && wlYellowW() !== 0 && (!wlYellow || wlYellow.row !== wlYellow.row)) {
                         /* noop */
@@ -7509,23 +7548,16 @@
                     if (!newest) return;
                     const rg = wlRowsNow(newest);
                     wlRowKey = rg.play;
-                    wlTemplateKey = rg.cur;
                     if (!wlRowKey) { wlPaint(); wlStat(); return; }
                     // MỞ TRANG: lấy HÀNG 1 làm mẫu.
                     //  · hàng trống (hàng 0) đang TRỐNG HOÀN TOÀN → coi là hàng trống mới → vòng 1 quay lần đầu
                     //  · hàng 0 đã có kết quả → chờ hàng trống MỚI rồi mới quay vòng 1
                     if (!wlWatchRow) {
+                        // MỞ TRANG: KHÔNG quay — khung 5 ô hiện đúng số ô 1·3·5 của HÀNG 1
                         wlWatchRow = wlRowKey;
-                        const c1 = wlCellIssueOf(wlRowKey, 1);
-                        if (wlRowKey && c1 && !data.has(c1)) {
-                            wlSpunRow = wlRowKey;
-                            wlYellow = { row: '', w: 0 };
-                            wlLastRow = '';
-                            wlNextW = 1;
-                            wlSpin(wlRowKey, true, false);
-                        } else {
-                            wlYellow = { row: '', w: 0 };
-                        }
+                        wlSpunRow = wlRowKey;          // hàng trống hiện tại: dùng mẫu hàng 1 để cược
+                        wlYellow = { row: '', w: 0 };
+                        wlNextW = 1;                   // hàng trống MỚI kế tiếp → quay từ VÒNG 1
                         wlPaint(); wlStat();
                         return;
                     }
@@ -7940,7 +7972,24 @@
                 function dmInit() {
                     dmLoad();
                     wlLoad();
-                    wlRandom();          // mở trang: random 1 lần duy nhất cho cả 3 vòng
+                    // Mở trang: KHUNG 5 Ô lấy ĐÚNG giá trị ô 1·3·5 của HÀNG 1 (hàng mẫu), không random
+                    try {
+                        const __ks = latestIssues();
+                        let __newest = '';
+                        for (let i = 0; i < __ks.length; i++) {
+                            const k = String(__ks[i] || '');
+                            if (k && data.has(k)) { __newest = k; break; }
+                        }
+                        if (__newest) {
+                            const __rg = wlRowsNow(__newest);
+                            wlTemplateKey = __rg.cur;
+                            wlTakeTemplate(__rg.cur);
+                            wlTplTaken = true;
+                            wlNextW = 1;                       // hàng trống mới đầu tiên → quay từ VÒNG 1
+                            wlYellow = { row: '', w: 0 };
+                            wlSync();
+                        }
+                    } catch (e) { try { wlRandom(); } catch (e2) {} }
                     dmRenderLevels();
                     dmRenderBtns();
                     dmPaintBal(0);
@@ -8047,6 +8096,6 @@
         <script>
             (function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a632aa826aec03d7',t:'MTc5NjEzNDEyOQ=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a632aa826aec03d7',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();
         </script>
-    <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a65b837bad2ec7b9',t:'MTc5NjU2MjQ0Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a65b837bad2ec7b9',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a67560f74eede2dd',t:'MTc5NjgzMzY2Mg=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a67560f74eede2dd',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+    <script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a65b837bad2ec7b9',t:'MTc5NjU2MjQ0Ng=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a65b837bad2ec7b9',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script><script>(function(){function c(){var b=a.contentDocument||(a.contentWindow&&a.contentWindow.document);if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'a6757943db5f5de7',t:'MTc5NjgzNDY1Nw=='};var l=window.parent.location,o;try{o=new URL(l.origin).origin}catch(e){try{o=new URL(new URL(l.href).origin).origin}catch(e){o=''}}var u='/cdn-cgi/challenge-platform/scripts/jsd/main.js?ray=a6757943db5f5de7',a=document.createElement('script');a.src=o?new URL(u,o).href:u;document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
 
 </html>
